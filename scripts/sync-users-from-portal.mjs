@@ -29,11 +29,13 @@ async function run() {
     for (const u of portalUsers) {
       const upperRole = String(u.roleName || "").toUpperCase();
       const isSuperAdmin = upperRole === "SUPER_ADMIN";
-      const accountType = isSuperAdmin
+      const accountType = isSuperAdmin || upperRole === "ADMIN"
         ? "ADMIN"
+        : upperRole === "MENTOR"
+        ? "MENTOR"
         : upperRole === "MEMBER"
         ? "MEMBER"
-        : "STAFF";
+        : "OFFICER";
 
       await sql`
         INSERT INTO "sso"."sso_user" ("email", "passwordHash", "name", "npm", "accountType", "isActive", "isSuperAdmin")

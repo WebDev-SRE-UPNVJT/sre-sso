@@ -4,6 +4,13 @@ import { desc, eq } from "drizzle-orm";
 import { db } from "@/lib/db";
 import { ssoClient, ssoUser } from "@/db/schema";
 import { SSO_SESSION_COOKIE, verifySsoSession } from "@/lib/ssoCrypto";
+import {
+  canAccessClient,
+  isAdminUser,
+  normalizeAllowedRoles,
+  normalizeRole,
+  parseJsonArray,
+} from "@/lib/roles";
 import LauncherClient from "./LauncherClient";
 
 export const dynamic = "force-dynamic";
@@ -25,27 +32,29 @@ export default async function SsoLauncherPage() {
     redirect("/login");
   }
 
+  const role = normalizeRole(user.accountType);
+  const admin = isAdminUser(user);
+
   const allClients = await db.query.ssoClient.findMany({
-    where: eq(ssoClient.isActive, true),
     orderBy: [desc(ssoClient.createdAt)],
   });
 
-  const visibleClients = allClients
-    .filter((c) => c.showInLauncher || user.isSuperAdmin)
-    .filter((c) => {
-      if (user.isSuperAdmin) return true;
-      const allowed = Array.isArray(c.allowedAccountTypes) ? c.allowedAccountTypes : ["ALL"];
-      return allowed.includes("ALL") || allowed.includes(user.accountType);
-    })
-    .map((c) => ({
-      id: c.id,
-      clientId: c.clientId,
-      name: c.name,
-      description: c.description,
-      launchUrl: c.launchUrl,
-      allowedAccountTypes: c.allowedAccountTypes,
-      showInLauncher: c.showInLauncher,
-    }));
+  const normalizedClients = allClients.map((c) => ({
+    id: c.id,
+    clientId: c.clientId,
+    name: c.name,
+    description: c.description,
+    launchUrl: c.launchUrl,
+    redirectUris: parseJsonArray(c.redirectUris, []),
+    allowedAccountTypes: normalizeAllowedRoles(c.allowedAccountTypes),
+    showInLauncher: Boolean(c.showInLauncher),
+    isActive: Boolean(c.isActive),
+  }));
+
+  const visibleClients = normalizedClients
+    .filter((c) => c.isActive)
+    .filter((c) => c.showInLauncher || admin)
+    .filter((c) => canAccessClient(user, c));
 
   return (
     <LauncherClient
@@ -54,10 +63,12 @@ export default async function SsoLauncherPage() {
         name: user.name,
         email: user.email,
         npm: user.npm,
-        accountType: user.accountType,
-        isSuperAdmin: user.isSuperAdmin,
+        accountType: role,
+        isSuperAdmin: Boolean(user.isSuperAdmin),
+        isAdmin: admin,
       }}
       initialClients={visibleClients}
+      initialAllClients={admin ? normalizedClients : []}
     />
   );
 }

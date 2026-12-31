@@ -5,10 +5,11 @@ import { desc, eq, sql } from "drizzle-orm";
 import { db } from "@/lib/db";
 import { ssoUser } from "@/db/schema";
 import { SSO_SESSION_COOKIE, verifySsoSession } from "@/lib/ssoCrypto";
+import { isAdminUser, normalizeRole } from "@/lib/roles";
 
 export const dynamic = "force-dynamic";
 
-async function requireSuperAdmin() {
+async function requireAdmin() {
   const cookieStore = await cookies();
   const token = cookieStore.get(SSO_SESSION_COOKIE)?.value;
   const session = await verifySsoSession(token);
@@ -17,12 +18,26 @@ async function requireSuperAdmin() {
   const current = await db.query.ssoUser.findFirst({
     where: eq(ssoUser.id, session.sub),
   });
-  if (!current || !current.isActive || !current.isSuperAdmin) return null;
+  if (!current || !current.isActive || !isAdminUser(current)) return null;
   return current;
 }
 
+function serializeUser(u) {
+  return {
+    id: u.id,
+    email: u.email,
+    name: u.name,
+    npm: u.npm,
+    accountType: normalizeRole(u.accountType),
+    isActive: Boolean(u.isActive),
+    isSuperAdmin: Boolean(u.isSuperAdmin),
+    lastLoginAt: u.lastLoginAt,
+    createdAt: u.createdAt,
+  };
+}
+
 export async function GET() {
-  const admin = await requireSuperAdmin();
+  const admin = await requireAdmin();
   if (!admin) {
     return NextResponse.json({ error: "Forbidden" }, { status: 403 });
   }
@@ -42,11 +57,11 @@ export async function GET() {
     .from(ssoUser)
     .orderBy(desc(ssoUser.createdAt));
 
-  return NextResponse.json(users);
+  return NextResponse.json(users.map(serializeUser));
 }
 
 export async function POST(req) {
-  const admin = await requireSuperAdmin();
+  const admin = await requireAdmin();
   if (!admin) {
     return NextResponse.json({ error: "Forbidden" }, { status: 403 });
   }
@@ -57,10 +72,8 @@ export async function POST(req) {
     const email = String(body.email || "").trim().toLowerCase();
     const password = String(body.password || "");
     const npm = body.npm ? String(body.npm).trim() : null;
-    const accountType = ["MEMBER", "STAFF", "ADMIN"].includes(String(body.accountType || "").toUpperCase())
-      ? String(body.accountType).toUpperCase()
-      : "MEMBER";
-    const isSuperAdmin = Boolean(body.isSuperAdmin);
+    const accountType = normalizeRole(body.accountType);
+    const isSuperAdmin = accountType === "ADMIN" && Boolean(body.isSuperAdmin);
 
     if (!name || !email || password.length < 6) {
       return NextResponse.json(
@@ -105,7 +118,7 @@ export async function POST(req) {
         createdAt: ssoUser.createdAt,
       });
 
-    return NextResponse.json({ success: true, user: created }, { status: 201 });
+    return NextResponse.json({ success: true, user: serializeUser(created) }, { status: 201 });
   } catch (error) {
     console.error("[admin/users POST]", error);
     return NextResponse.json({ error: error.message }, { status: 500 });
@@ -113,7 +126,7 @@ export async function POST(req) {
 }
 
 export async function PATCH(req) {
-  const admin = await requireSuperAdmin();
+  const admin = await requireAdmin();
   if (!admin) {
     return NextResponse.json({ error: "Forbidden" }, { status: 403 });
   }
@@ -125,10 +138,34 @@ export async function PATCH(req) {
       return NextResponse.json({ error: "ID user wajib diisi." }, { status: 400 });
     }
 
+    const target = await db.query.ssoUser.findFirst({
+      where: eq(ssoUser.id, id),
+    });
+    if (!target) {
+      return NextResponse.json({ error: "User tidak ditemukan." }, { status: 404 });
+    }
+
+    // Prevent admin from locking themselves out
+    if (id === admin.id && body.isActive === false) {
+      return NextResponse.json(
+        { error: "Anda tidak dapat menonaktifkan akun Anda sendiri." },
+        { status: 400 }
+      );
+    }
+
     const updates = { updatedAt: new Date() };
-    if (body.isActive !== undefined) updates.isActive = Boolean(body.isActive);
-    if (body.accountType && ["MEMBER", "STAFF", "ADMIN"].includes(String(body.accountType).toUpperCase())) {
-      updates.accountType = String(body.accountType).toUpperCase();
+    if (body.isActive !== undefined) {
+      updates.isActive = Boolean(body.isActive);
+    }
+    if (body.accountType !== undefined) {
+      const nextRole = normalizeRole(body.accountType);
+      if (id === admin.id && nextRole !== "ADMIN" && !target.isSuperAdmin) {
+        return NextResponse.json(
+          { error: "Anda tidak dapat menurunkan role akun Anda sendiri." },
+          { status: 400 }
+        );
+      }
+      updates.accountType = nextRole;
     }
     if (body.newPassword && String(body.newPassword).length >= 6) {
       updates.passwordHash = await bcrypt.hash(String(body.newPassword), 10);
@@ -150,11 +187,7 @@ export async function PATCH(req) {
         createdAt: ssoUser.createdAt,
       });
 
-    if (!updated) {
-      return NextResponse.json({ error: "User tidak ditemukan." }, { status: 404 });
-    }
-
-    return NextResponse.json({ success: true, user: updated });
+    return NextResponse.json({ success: true, user: serializeUser(updated) });
   } catch (error) {
     console.error("[admin/users PATCH]", error);
     return NextResponse.json({ error: error.message }, { status: 500 });

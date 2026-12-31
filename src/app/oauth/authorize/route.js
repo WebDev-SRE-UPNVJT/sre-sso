@@ -10,6 +10,7 @@ import {
   sha256Hex,
   verifySsoSession,
 } from "@/lib/ssoCrypto";
+import { canAccessClient, parseJsonArray } from "@/lib/roles";
 
 export const dynamic = "force-dynamic";
 
@@ -37,17 +38,7 @@ export async function GET(req) {
     return NextResponse.json({ error: "invalid_client" }, { status: 400 });
   }
 
-  let allowedUris = [];
-  if (Array.isArray(client.redirectUris)) {
-    allowedUris = client.redirectUris;
-  } else if (typeof client.redirectUris === "string") {
-    try {
-      const parsed = JSON.parse(client.redirectUris);
-      if (Array.isArray(parsed)) allowedUris = parsed;
-    } catch {
-      allowedUris = [];
-    }
-  }
+  const allowedUris = parseJsonArray(client.redirectUris, []);
   if (!redirectUri || !allowedUris.includes(redirectUri)) {
     return NextResponse.json({ error: "invalid_redirect_uri" }, { status: 400 });
   }
@@ -72,6 +63,16 @@ export async function GET(req) {
     const loginUrl = new URL(`${issuer}/login`);
     loginUrl.searchParams.set("next", nextPath);
     return NextResponse.redirect(loginUrl);
+  }
+
+  if (!canAccessClient(user, client)) {
+    return NextResponse.json(
+      {
+        error: "access_denied",
+        error_description: "Akun Anda tidak memiliki izin untuk mengakses layanan ini.",
+      },
+      { status: 403 }
+    );
   }
 
   const rawCode = generateRandomToken(32);
