@@ -1,0 +1,122 @@
+@import "tailwindcss";
+
+:root {
+  --color-canvas: #ffffff;
+  --color-ink: #131f1c;
+  --color-muted: #4e635b;
+  --color-hairline: #d3e0d8;
+  --color-surface: #f7fbf8;
+  --color-warm: #e8ecc4;
+  --color-accent: #047857;
+}
+
+.dark {
+  --color-canvas: #07130e;
+  --color-ink: #ffffff;
+  --color-muted: #98aea4;
+  --color-hairline: #1f332a;
+  --color-surface: #0b1b14;
+  --color-warm: #e8ecc4;
+  --color-accent: #34d399;
+}
+
+@theme inline {
+  --font-display: var(--font-display), system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
+  --font-sans: var(--font-sans), system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
+  --font-montserrat: var(--font-montserrat), var(--font-display), sans-serif;
+}
+
+body {
+  background-color: var(--color-canvas);
+  color: var(--color-ink);
+  font-family: var(--font-sans), system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
+  text-rendering: optimizeLegibility;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+h1, h2, h3, h4, h5, h6, .font-display {
+  font-family: var(--font-display), system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
+}
+
+.sso-login-scope ::selection {
+  background-color: #bbf7d0;
+  color: #052e1e;
+}
+
+.sso-logo-dark {
+  filter: brightness(0) saturate(100%) invert(11%) sepia(24%) saturate(1350%) hue-rotate(116deg) brightness(92%) contrast(96%);
+}
+
+.sso-art-scrim {
+  background: radial-gradient(
+    ellipse 74% 38% at 50% 50%,
+    rgba(2, 22, 16, 0.58) 0%,
+    rgba(2, 22, 16, 0.24) 58%,
+    rgba(2, 22, 16, 0.08) 100%
+  );
+}
+
+.sso-submit-btn {
+  background-color: #06241a;
+  box-shadow: 0 10px 22px -12px rgba(6, 36, 26, 0.55);
+  transition:
+    background-color 200ms cubic-bezier(0.22, 1, 0.36, 1),
+    transform 180ms cubic-bezier(0.22, 1, 0.36, 1),
+    box-shadow 200ms cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 150ms ease;
+}
+
+.sso-submit-btn:hover:not(:disabled) {
+  background-color: #065f46;
+  box-shadow: 0 14px 26px -12px rgba(6, 95, 70, 0.55);
+  transform: translateY(-1px);
+}
+
+.sso-submit-btn:active:not(:disabled) {
+  transform: translateY(0) scale(0.99);
+}
+
+@keyframes sso-panel-enter {
+  from {
+    opacity: 0.92;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes sso-wave-settle {
+  from {
+    transform: scale(1.035);
+  }
+  to {
+    transform: scale(1);
+  }
+}
+
+.sso-panel-enter {
+  animation: sso-panel-enter 440ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.sso-wave-settle {
+  animation: sso-wave-settle 900ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sso-panel-enter,
+  .sso-wave-settle {
+    animation: none;
+  }
+
+  .sso-submit-btn {
+    transition: opacity 150ms ease;
+  }
+
+  .sso-submit-btn:hover:not(:disabled),
+  .sso-submit-btn:active:not(:disabled) {
+    transform: none;
+  }
+}

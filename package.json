@@ -1,0 +1,31 @@
+{
+  "name": "sre-sso",
+  "version": "0.1.0",
+  "private": true,
+  "scripts": {
+    "dev": "next dev -p 3001",
+    "build": "next build --webpack",
+    "start": "next start -p 3001",
+    "lint": "eslint",
+    "db:migrate": "node scripts/migrate-sso-schema.mjs",
+    "db:sync-users": "node scripts/sync-users-from-portal.mjs"
+  },
+  "dependencies": {
+    "bcryptjs": "^3.0.3",
+    "dotenv": "^17.4.2",
+    "drizzle-orm": "^0.45.2",
+    "jose": "^6.0.11",
+    "lucide-react": "^1.17.0",
+    "next": "16.2.6",
+    "nodemailer": "^10.6.8",
+    "postgres": "^3.4.9",
+    "react": "19.2.4",
+    "react-dom": "19.2.4"
+  },
+  "devDependencies": {
+    "@tailwindcss/postcss": "^4",
+    "eslint": "^9",
+    "eslint-config-next": "16.2.6",
+    "tailwindcss": "^4"
+  }
+}
