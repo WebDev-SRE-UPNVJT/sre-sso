@@ -1,11 +1,16 @@
 import { NextResponse } from "next/server";
 import bcrypt from "bcryptjs";
-import { eq, sql } from "drizzle-orm";
+import { and, eq, gte, sql } from "drizzle-orm";
 import { db } from "@/lib/db";
 import { ssoLoginLog, ssoUser } from "@/db/schema";
+import { getClientIp } from "@/lib/session";
 import { SSO_SESSION_COOKIE, signSsoSession } from "@/lib/ssoCrypto";
 
 export const dynamic = "force-dynamic";
+
+const WINDOW_MINUTES = 15;
+const MAX_EMAIL_FAILURES = 8;
+const MAX_IP_FAILURES = 20;
 
 export async function POST(req) {
   try {
@@ -17,7 +22,46 @@ export async function POST(req) {
       return NextResponse.json({ error: "Email dan password wajib diisi." }, { status: 400 });
     }
 
-    const ipAddress = req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() || null;
+    const ipAddress = getClientIp(req);
+    const windowStart = new Date(Date.now() - WINDOW_MINUTES * 60 * 1000);
+
+    const [{ count: emailFailCount }] = await db
+      .select({ count: sql`COUNT(*)::int` })
+      .from(ssoLoginLog)
+      .where(
+        and(
+          sql`LOWER(${ssoLoginLog.email}) = ${email}`,
+          eq(ssoLoginLog.status, "FAILED"),
+          gte(ssoLoginLog.createdAt, windowStart)
+        )
+      );
+
+    if (Number(emailFailCount) >= MAX_EMAIL_FAILURES) {
+      return NextResponse.json(
+        { error: `Terlalu banyak percobaan login gagal. Coba lagi dalam ${WINDOW_MINUTES} menit.` },
+        { status: 429, headers: { "Retry-After": String(WINDOW_MINUTES * 60) } }
+      );
+    }
+
+    if (ipAddress) {
+      const [{ count: ipFailCount }] = await db
+        .select({ count: sql`COUNT(*)::int` })
+        .from(ssoLoginLog)
+        .where(
+          and(
+            eq(ssoLoginLog.ipAddress, ipAddress),
+            eq(ssoLoginLog.status, "FAILED"),
+            gte(ssoLoginLog.createdAt, windowStart)
+          )
+        );
+
+      if (Number(ipFailCount) >= MAX_IP_FAILURES) {
+        return NextResponse.json(
+          { error: `Terlalu banyak percobaan login gagal dari jaringan ini. Coba lagi dalam ${WINDOW_MINUTES} menit.` },
+          { status: 429, headers: { "Retry-After": String(WINDOW_MINUTES * 60) } }
+        );
+      }
+    }
 
     const found = await db.query.ssoUser.findFirst({
       where: sql`LOWER(${ssoUser.email}) = ${email}`,

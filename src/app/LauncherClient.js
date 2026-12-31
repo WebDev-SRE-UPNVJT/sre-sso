@@ -19,6 +19,8 @@ import {
   Moon,
   Pencil,
   Plus,
+  RefreshCw,
+  ScrollText,
   Search,
   Settings,
   ShieldCheck,
@@ -309,15 +311,6 @@ export default function LauncherClient({ user, initialClients, initialAllClients
   const [showNewPassword, setShowNewPassword] = useState(false);
   const [pwdMsg, setPwdMsg] = useState(null);
 
-  useEffect(() => {
-    if (!passwordModal) return;
-    const onKeyDown = (e) => {
-      if (e.key === "Escape") setPasswordModal(false);
-    };
-    window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
-  }, [passwordModal]);
-
   // App create/edit form state
   const [editingClient, setEditingClient] = useState(null);
   const [appName, setAppName] = useState("");
@@ -345,6 +338,31 @@ export default function LauncherClient({ user, initialClients, initialAllClients
   const [showUPassword, setShowUPassword] = useState(false);
   const [userMsg, setUserMsg] = useState(null);
 
+  // Admin reset password modal for a user
+  const [resetTargetUser, setResetTargetUser] = useState(null);
+  const [adminNewPassword, setAdminNewPassword] = useState("");
+  const [showAdminNewPwd, setShowAdminNewPwd] = useState(false);
+
+  useEffect(() => {
+    if (!passwordModal && !resetTargetUser) return;
+    const onKeyDown = (e) => {
+      if (e.key === "Escape") {
+        setPasswordModal(false);
+        setResetTargetUser(null);
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [passwordModal, resetTargetUser]);
+
+  // Admin activity logs state
+  const [loginLogs, setLoginLogs] = useState([]);
+  const [auditLogs, setAuditLogs] = useState([]);
+  const [logsLoaded, setLogsLoaded] = useState(false);
+  const [logStatusFilter, setLogStatusFilter] = useState("ALL");
+  const [logSearch, setLogSearch] = useState("");
+
+  const [loggingOutAll, setLoggingOutAll] = useState(false);
   const [saving, setSaving] = useState(false);
 
   const visibleClients = useMemo(() => {
@@ -509,10 +527,93 @@ export default function LauncherClient({ user, initialClients, initialAllClients
     }
   };
 
+  const loadLogs = async () => {
+    try {
+      const res = await fetch("/api/admin/logs");
+      if (res.ok) {
+        const data = await res.json();
+        setLoginLogs(Array.isArray(data.loginLogs) ? data.loginLogs : []);
+        setAuditLogs(Array.isArray(data.auditLogs) ? data.auditLogs : []);
+        setLogsLoaded(true);
+      }
+    } catch {
+      // ignore
+    }
+  };
+
   const handleSwitchTab = (tab) => {
     setActiveTab(tab);
     if (tab === "users" && !usersLoaded) {
       loadUsers();
+    }
+    if (tab === "logs" && !logsLoaded) {
+      loadLogs();
+    }
+  };
+
+  const handleRotateClientSecret = async (client) => {
+    setAppMsg(null);
+    setCreatedSecret(null);
+    setSaving(true);
+    try {
+      const res = await fetch("/api/admin/clients", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ id: client.id, rotateSecret: true }),
+      });
+      const data = await res.json();
+      if (res.ok && data.clientSecret) {
+        setCreatedSecret({ clientId: client.clientId, secret: data.clientSecret });
+        setAppMsg({
+          type: "ok",
+          text: `Client secret untuk "${client.name}" diputar. Perbarui env aplikasi client sekarang.`,
+        });
+      } else {
+        setAppMsg({ type: "err", text: data.error || "Gagal memutar client secret." });
+      }
+    } catch {
+      setAppMsg({ type: "err", text: "Kesalahan koneksi." });
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleAdminResetPassword = async (e) => {
+    e.preventDefault();
+    if (!resetTargetUser || adminNewPassword.length < 6) return;
+    setUserMsg(null);
+    setSaving(true);
+    try {
+      const res = await fetch("/api/admin/users", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ id: resetTargetUser.id, newPassword: adminNewPassword }),
+      });
+      const data = await res.json();
+      if (res.ok && data.user) {
+        setUserMsg({
+          type: "ok",
+          text: `Password ${data.user.email} berhasil direset dan semua sesi lamanya dicabut.`,
+        });
+        setResetTargetUser(null);
+        setAdminNewPassword("");
+      } else {
+        setUserMsg({ type: "err", text: data.error || "Gagal mereset password." });
+      }
+    } catch {
+      setUserMsg({ type: "err", text: "Kesalahan koneksi." });
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleLogoutAllDevices = async () => {
+    setLoggingOutAll(true);
+    try {
+      await fetch("/api/auth/logout-all", { method: "POST" });
+      window.location.replace("/login");
+    } catch {
+      setLoggingOutAll(false);
     }
   };
 
@@ -734,6 +835,22 @@ export default function LauncherClient({ user, initialClients, initialAllClients
               >
                 <Users aria-hidden="true" className="w-4 h-4" />
                 <span>Kelola Akun</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => handleSwitchTab("logs")}
+                className={`h-10 px-3.5 rounded-[10px] inline-flex items-center gap-2 transition-colors cursor-pointer ${
+                  activeTab === "logs"
+                    ? isDark
+                      ? "bg-[#113527] text-[#34d399] font-semibold"
+                      : "bg-[#ecfdf5] text-[#065f46] font-semibold"
+                    : isDark
+                    ? "text-[#b5cfc3] hover:text-white"
+                    : "text-[#435e53] hover:text-[#06241a]"
+                }`}
+              >
+                <ScrollText aria-hidden="true" className="w-4 h-4" />
+                <span>Log Aktivitas</span>
               </button>
             </>
           )}
@@ -1026,14 +1143,33 @@ export default function LauncherClient({ user, initialClients, initialAllClients
                   </div>
                 )}
                 <div
-                  className={`pt-3 border-t flex items-center gap-2 text-[13px] font-medium ${
-                    isDark
-                      ? "border-[#173d2e] text-[#34d399]"
-                      : "border-[#dce7e1] text-[#047857]"
+                  className={`pt-3 border-t space-y-2.5 ${
+                    isDark ? "border-[#173d2e]" : "border-[#dce7e1]"
                   }`}
                 >
-                  <ShieldCheck aria-hidden="true" className="w-4 h-4 shrink-0" />
-                  <span>Sesi masuk aktif</span>
+                  <div
+                    className={`flex items-center gap-2 text-[13px] font-medium ${
+                      isDark ? "text-[#34d399]" : "text-[#047857]"
+                    }`}
+                  >
+                    <ShieldCheck aria-hidden="true" className="w-4 h-4 shrink-0" />
+                    <span>Sesi masuk aktif</span>
+                  </div>
+                  <button
+                    type="button"
+                    disabled={loggingOutAll}
+                    onClick={handleLogoutAllDevices}
+                    className={`w-full h-9 rounded-[9px] border text-[12.5px] font-semibold inline-flex items-center justify-center gap-1.5 transition-colors cursor-pointer disabled:opacity-60 ${
+                      isDark
+                        ? "border-[#7f1d1d] bg-[#1f1214] hover:bg-[#2d181b] text-[#fca5a5]"
+                        : "border-[#fecaca] bg-[#fef2f2] hover:bg-[#fee2e2] text-[#991b1b]"
+                    }`}
+                  >
+                    <LogOut aria-hidden="true" className="w-3.5 h-3.5" />
+                    <span>
+                      {loggingOutAll ? "Mencabut sesi..." : "Keluar dari Semua Perangkat"}
+                    </span>
+                  </button>
                 </div>
               </div>
             </aside>
@@ -1266,7 +1402,21 @@ export default function LauncherClient({ user, initialClients, initialAllClients
                         </div>
                       </div>
 
-                      <div className="flex items-center gap-2 shrink-0">
+                      <div className="flex flex-wrap items-center gap-2 shrink-0">
+                        <button
+                          type="button"
+                          disabled={saving}
+                          onClick={() => handleRotateClientSecret(c)}
+                          title="Putar Client Secret"
+                          className={`h-9 px-3 rounded-[8px] border text-[12.5px] font-semibold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50 ${
+                            isDark
+                              ? "border-[#2f5244] bg-[#0d2a1f] hover:bg-[#133829] text-[#fde68a]"
+                              : "border-[#cbd9d2] bg-white hover:bg-[#fefce8] text-[#92400e]"
+                          }`}
+                        >
+                          <RefreshCw className="w-3.5 h-3.5" />
+                          <span>Putar Secret</span>
+                        </button>
                         <button
                           type="button"
                           onClick={() => startEditClient(c)}
@@ -1463,11 +1613,29 @@ export default function LauncherClient({ user, initialClients, initialAllClients
                         </div>
                       </div>
 
-                      <div className="flex items-center gap-2.5 shrink-0">
+                      <div className="flex flex-wrap items-center gap-2 shrink-0">
+                        <button
+                          type="button"
+                          disabled={u.isSuperAdmin && !user.isSuperAdmin}
+                          onClick={() => {
+                            setResetTargetUser(u);
+                            setAdminNewPassword("");
+                            setShowAdminNewPwd(false);
+                          }}
+                          className={`h-9 px-3 rounded-[8px] border text-[12.5px] font-semibold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed ${
+                            isDark
+                              ? "border-[#2f5244] bg-[#0d2a1f] hover:bg-[#133829] text-[#d8f3e5]"
+                              : "border-[#cbd9d2] bg-white hover:bg-[#ecfdf5] text-[#06241a]"
+                          }`}
+                        >
+                          <KeyRound className="w-3.5 h-3.5" />
+                          <span>Reset Sandi</span>
+                        </button>
+
                         <select
                           aria-label={`Ubah role untuk ${u.name}`}
                           value={u.accountType}
-                          disabled={u.id === user.id}
+                          disabled={u.id === user.id || (u.isSuperAdmin && !user.isSuperAdmin)}
                           onChange={(e) => handleUpdateUserRole(u, e.target.value)}
                           className={`h-9 px-3 rounded-[8px] border text-[12.5px] font-semibold focus:outline-none disabled:opacity-50 ${inputClass}`}
                         >
@@ -1480,7 +1648,7 @@ export default function LauncherClient({ user, initialClients, initialAllClients
 
                         <button
                           type="button"
-                          disabled={u.id === user.id}
+                          disabled={u.id === user.id || (u.isSuperAdmin && !user.isSuperAdmin)}
                           onClick={() => handleToggleUserActive(u)}
                           className={`h-9 px-3.5 rounded-[8px] text-[12.5px] font-semibold border cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed ${
                             u.isActive
@@ -1502,7 +1670,216 @@ export default function LauncherClient({ user, initialClients, initialAllClients
             </div>
           </section>
         )}
+
+        {/* TAB 4: ADMIN LOGIN & AUDIT LOGS */}
+        {isAdmin && activeTab === "logs" && (
+          <section className="space-y-6">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div className="flex flex-wrap items-center gap-2">
+                {["ALL", "SUCCESS", "FAILED", "PWD_FAILED"].map((st) => (
+                  <button
+                    key={st}
+                    type="button"
+                    onClick={() => setLogStatusFilter(st)}
+                    className={`px-3.5 py-2 rounded-[10px] text-[12.5px] font-semibold border transition-colors cursor-pointer ${
+                      logStatusFilter === st
+                        ? primaryBtnClass + " border-transparent"
+                        : isDark
+                        ? "bg-[#082017] text-[#9ec0b0] border-[#173d2e] hover:border-[#34d399]/60"
+                        : "bg-white text-[#435e53] border-[#cbd9d2] hover:border-[#047857]"
+                    }`}
+                  >
+                    {st === "ALL" ? "Semua Status" : st}
+                  </button>
+                ))}
+                <button
+                  type="button"
+                  onClick={loadLogs}
+                  className={`px-3.5 py-2 rounded-[10px] text-[12.5px] font-semibold border inline-flex items-center gap-1.5 cursor-pointer ${
+                    isDark
+                      ? "bg-[#082017] text-[#d8f3e5] border-[#173d2e] hover:border-[#34d399]"
+                      : "bg-white text-[#06241a] border-[#cbd9d2] hover:border-[#047857]"
+                  }`}
+                >
+                  <RefreshCw className="w-3.5 h-3.5" />
+                  <span>Muat Ulang</span>
+                </button>
+              </div>
+
+              <div className="relative w-full sm:w-80">
+                <Search
+                  aria-hidden="true"
+                  className={`w-4 h-4 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none ${mutedTextClass}`}
+                />
+                <input
+                  type="text"
+                  placeholder="Cari email atau IP..."
+                  value={logSearch}
+                  onChange={(e) => setLogSearch(e.target.value)}
+                  className={`w-full h-11 pl-10 pr-3.5 rounded-[10px] border focus:outline-none text-[14px] ${inputClass}`}
+                />
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 items-start">
+              {/* Login Activity */}
+              <div className={`rounded-[16px] border overflow-hidden ${cardClass}`}>
+                <div
+                  className={`px-5 py-4 border-b flex items-center justify-between ${
+                    isDark ? "border-[#143528]" : "border-[#dce7e1]"
+                  }`}
+                >
+                  <h2 className="font-display text-[17px] font-bold">Log Aktivitas Login</h2>
+                  <span className={`text-[12.5px] ${mutedTextClass}`}>100 terbaru</span>
+                </div>
+
+                {!logsLoaded ? (
+                  <div className={`p-8 text-center text-[14px] ${mutedTextClass}`}>Memuat log login...</div>
+                ) : (
+                  <div
+                    className={`divide-y max-h-[520px] overflow-y-auto ${
+                      isDark ? "divide-[#143528]" : "divide-[#dce7e1]"
+                    }`}
+                  >
+                    {loginLogs
+                      .filter((l) => logStatusFilter === "ALL" || l.status === logStatusFilter)
+                      .filter((l) => {
+                        const q = logSearch.trim().toLowerCase();
+                        if (!q) return true;
+                        return (
+                          (l.email || "").toLowerCase().includes(q) ||
+                          (l.ipAddress || "").toLowerCase().includes(q)
+                        );
+                      })
+                      .map((l) => (
+                        <div key={l.id} className="p-4 flex items-start justify-between gap-3 text-[13px]">
+                          <div className="min-w-0 space-y-0.5">
+                            <div className="font-semibold truncate">{l.email}</div>
+                            <div className={`text-[12px] ${mutedTextClass}`}>
+                              {l.ipAddress ? `IP ${l.ipAddress}` : "IP tidak tercatat"} ·{" "}
+                              {new Date(l.createdAt).toLocaleString("id-ID")}
+                            </div>
+                          </div>
+                          <span
+                            className={`px-2.5 py-0.5 rounded-[6px] border text-[11px] font-bold shrink-0 ${
+                              l.status === "SUCCESS"
+                                ? isDark
+                                  ? "bg-[#0f2f23] text-[#34d399] border-[#4e7a66]"
+                                  : "bg-[#ecfdf5] text-[#065f46] border-[#10b981]/50"
+                                : isDark
+                                ? "bg-[#1f1214] text-[#fca5a5] border-[#7f1d1d]"
+                                : "bg-[#fef2f2] text-[#991b1b] border-[#fecaca]"
+                            }`}
+                          >
+                            {l.status}
+                          </span>
+                        </div>
+                      ))}
+                  </div>
+                )}
+              </div>
+
+              {/* Admin Audit Log */}
+              <div className={`rounded-[16px] border overflow-hidden ${cardClass}`}>
+                <div
+                  className={`px-5 py-4 border-b flex items-center justify-between ${
+                    isDark ? "border-[#143528]" : "border-[#dce7e1]"
+                  }`}
+                >
+                  <h2 className="font-display text-[17px] font-bold">Audit Perubahan Admin</h2>
+                  <span className={`text-[12.5px] ${mutedTextClass}`}>60 terbaru</span>
+                </div>
+
+                {!logsLoaded ? (
+                  <div className={`p-8 text-center text-[14px] ${mutedTextClass}`}>Memuat log audit...</div>
+                ) : auditLogs.length === 0 ? (
+                  <div className={`p-8 text-center text-[14px] ${mutedTextClass}`}>
+                    Belum ada aktivitas perubahan admin tercatat.
+                  </div>
+                ) : (
+                  <div
+                    className={`divide-y max-h-[520px] overflow-y-auto ${
+                      isDark ? "divide-[#143528]" : "divide-[#dce7e1]"
+                    }`}
+                  >
+                    {auditLogs.map((a) => (
+                      <div key={a.id} className="p-4 space-y-1 text-[13px]">
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="font-bold">{a.action}</span>
+                          <span className={`text-[12px] font-mono ${mutedTextClass}`}>
+                            {a.targetType}
+                          </span>
+                        </div>
+                        <div className={`text-[12.5px] truncate ${mutedTextClass}`}>
+                          Oleh: {a.actorEmail} {a.targetId ? `→ ${a.targetId}` : ""}
+                        </div>
+                        <div className={`text-[11.5px] ${mutedTextClass}`}>
+                          {new Date(a.createdAt).toLocaleString("id-ID")}
+                          {a.ipAddress ? ` · IP ${a.ipAddress}` : ""}
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            </div>
+          </section>
+        )}
       </main>
+
+      {/* Admin Reset User Password Modal */}
+      {resetTargetUser && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/70"
+        >
+          <div className={`w-full max-w-md border rounded-[18px] p-6 space-y-4 ${cardClass}`}>
+            <div className="flex items-center justify-between">
+              <h3 className="font-display text-[19px] font-bold">Reset Kata Sandi Akun</h3>
+              <button
+                type="button"
+                onClick={() => setResetTargetUser(null)}
+                aria-label="Tutup modal reset sandi"
+                className={`p-1.5 cursor-pointer ${mutedTextClass}`}
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <p className={`text-[13.5px] ${mutedTextClass}`}>
+              Atur kata sandi baru untuk <strong>{resetTargetUser.name}</strong> ({resetTargetUser.email}).
+            </p>
+            <form onSubmit={handleAdminResetPassword} className="space-y-4 text-[14px]">
+              <div className="relative">
+                <input
+                  type={showAdminNewPwd ? "text" : "password"}
+                  required
+                  minLength={6}
+                  placeholder="Kata sandi baru (min. 6 karakter)"
+                  value={adminNewPassword}
+                  onChange={(e) => setAdminNewPassword(e.target.value)}
+                  className={`w-full h-11 pl-3.5 pr-11 rounded-[10px] border focus:outline-none ${inputClass}`}
+                />
+                <button
+                  type="button"
+                  onClick={() => setShowAdminNewPwd((p) => !p)}
+                  aria-label={showAdminNewPwd ? "Sembunyikan sandi" : "Tampilkan sandi"}
+                  className={`absolute right-2 top-1/2 -translate-y-1/2 p-1.5 rounded-full cursor-pointer ${mutedTextClass}`}
+                >
+                  {showAdminNewPwd ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                </button>
+              </div>
+              <button
+                type="submit"
+                disabled={saving}
+                className={`w-full h-11 rounded-[10px] text-[14px] font-semibold cursor-pointer disabled:opacity-60 transition-colors ${primaryBtnClass}`}
+              >
+                {saving ? "Menyimpan..." : "Simpan Kata Sandi Baru"}
+              </button>
+            </form>
+          </div>
+        </div>
+      )}
 
       {/* Change Password Modal (Escape-closable) */}
       {passwordModal && (

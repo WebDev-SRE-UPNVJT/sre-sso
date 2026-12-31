@@ -1,34 +1,12 @@
 import { NextResponse } from "next/server";
-import { cookies } from "next/headers";
 import { desc, eq } from "drizzle-orm";
 import { db } from "@/lib/db";
-import { ssoClient, ssoUser } from "@/db/schema";
-import {
-  SSO_SESSION_COOKIE,
-  generateRandomToken,
-  sha256Hex,
-  verifySsoSession,
-} from "@/lib/ssoCrypto";
-import {
-  isAdminUser,
-  normalizeAllowedRoles,
-  parseJsonArray,
-} from "@/lib/roles";
+import { ssoClient } from "@/db/schema";
+import { recordAdminAudit, requireActiveAdmin } from "@/lib/session";
+import { generateRandomToken, sha256Hex } from "@/lib/ssoCrypto";
+import { normalizeAllowedRoles, parseJsonArray } from "@/lib/roles";
 
 export const dynamic = "force-dynamic";
-
-async function requireAdmin() {
-  const cookieStore = await cookies();
-  const token = cookieStore.get(SSO_SESSION_COOKIE)?.value;
-  const session = await verifySsoSession(token);
-  if (!session?.sub) return null;
-
-  const user = await db.query.ssoUser.findFirst({
-    where: eq(ssoUser.id, session.sub),
-  });
-  if (!user || !user.isActive || !isAdminUser(user)) return null;
-  return user;
-}
 
 function serializeClient(c) {
   return {
@@ -46,7 +24,7 @@ function serializeClient(c) {
 }
 
 export async function GET() {
-  const admin = await requireAdmin();
+  const admin = await requireActiveAdmin();
   if (!admin) {
     return NextResponse.json({ error: "Forbidden" }, { status: 403 });
   }
@@ -59,7 +37,7 @@ export async function GET() {
 }
 
 export async function POST(req) {
-  const admin = await requireAdmin();
+  const admin = await requireActiveAdmin();
   if (!admin) {
     return NextResponse.json({ error: "Forbidden" }, { status: 403 });
   }
@@ -104,11 +82,20 @@ export async function POST(req) {
       })
       .returning();
 
+    await recordAdminAudit({
+      actor: admin,
+      action: "CREATE_CLIENT",
+      targetType: "sso_client",
+      targetId: created.clientId,
+      details: { name: created.name, allowedAccountTypes },
+      req,
+    });
+
     return NextResponse.json(
       {
         success: true,
         client: serializeClient(created),
-        clientSecret: plainSecret, // Shown once to admin
+        clientSecret: plainSecret,
       },
       { status: 201 }
     );
@@ -119,7 +106,7 @@ export async function POST(req) {
 }
 
 export async function PATCH(req) {
-  const admin = await requireAdmin();
+  const admin = await requireActiveAdmin();
   if (!admin) {
     return NextResponse.json({ error: "Forbidden" }, { status: 403 });
   }
@@ -132,6 +119,12 @@ export async function PATCH(req) {
     }
 
     const updates = { updatedAt: new Date() };
+    let rotatedPlainSecret = null;
+
+    if (body.rotateSecret) {
+      rotatedPlainSecret = generateRandomToken(32);
+      updates.clientSecretHash = sha256Hex(rotatedPlainSecret);
+    }
     if (body.name !== undefined) {
       const name = String(body.name || "").trim();
       if (!name) return NextResponse.json({ error: "Nama aplikasi wajib diisi." }, { status: 400 });
@@ -174,9 +167,24 @@ export async function PATCH(req) {
       return NextResponse.json({ error: "Aplikasi tidak ditemukan." }, { status: 404 });
     }
 
+    await recordAdminAudit({
+      actor: admin,
+      action: rotatedPlainSecret ? "ROTATE_CLIENT_SECRET" : "UPDATE_CLIENT",
+      targetType: "sso_client",
+      targetId: updated.clientId,
+      details: {
+        name: updated.name,
+        allowedAccountTypes: updated.allowedAccountTypes,
+        isActive: updated.isActive,
+        ...(rotatedPlainSecret ? { secretRotated: true } : {}),
+      },
+      req,
+    });
+
     return NextResponse.json({
       success: true,
       client: serializeClient(updated),
+      ...(rotatedPlainSecret ? { clientSecret: rotatedPlainSecret } : {}),
     });
   } catch (error) {
     console.error("[admin/clients PATCH]", error);
@@ -185,7 +193,7 @@ export async function PATCH(req) {
 }
 
 export async function DELETE(req) {
-  const admin = await requireAdmin();
+  const admin = await requireActiveAdmin();
   if (!admin) {
     return NextResponse.json({ error: "Forbidden" }, { status: 403 });
   }
@@ -196,6 +204,21 @@ export async function DELETE(req) {
     return NextResponse.json({ error: "ID tidak valid" }, { status: 400 });
   }
 
-  await db.delete(ssoClient).where(eq(ssoClient.id, id));
+  const [deleted] = await db
+    .delete(ssoClient)
+    .where(eq(ssoClient.id, id))
+    .returning({ clientId: ssoClient.clientId, name: ssoClient.name });
+
+  if (deleted) {
+    await recordAdminAudit({
+      actor: admin,
+      action: "DELETE_CLIENT",
+      targetType: "sso_client",
+      targetId: deleted.clientId,
+      details: { name: deleted.name },
+      req,
+    });
+  }
+
   return NextResponse.json({ success: true });
 }

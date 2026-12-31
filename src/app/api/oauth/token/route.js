@@ -93,14 +93,16 @@ export async function POST(req) {
       return NextResponse.json({ error: "invalid_grant", error_description: "Redirect URI mismatch" }, { status: 400 });
     }
 
-    if (authCodeRecord.codeChallenge) {
-      if (authCodeRecord.codeChallengeMethod === "S256") {
-        if (!verifyPkceS256(codeVerifier, authCodeRecord.codeChallenge)) {
-          return NextResponse.json({ error: "invalid_grant", error_description: "Invalid PKCE verifier" }, { status: 400 });
-        }
-      } else if (codeVerifier !== authCodeRecord.codeChallenge) {
-        return NextResponse.json({ error: "invalid_grant" }, { status: 400 });
-      }
+    if (
+      !authCodeRecord.codeChallenge ||
+      authCodeRecord.codeChallengeMethod !== "S256" ||
+      !codeVerifier ||
+      !verifyPkceS256(codeVerifier, authCodeRecord.codeChallenge)
+    ) {
+      return NextResponse.json(
+        { error: "invalid_grant", error_description: "Invalid PKCE verifier" },
+        { status: 400 }
+      );
     }
 
     const [claimed] = await db

@@ -89,6 +89,7 @@ export async function signSsoSession(ssoUser) {
     name: ssoUser.name,
     accountType: ssoUser.accountType,
     isSuperAdmin: Boolean(ssoUser.isSuperAdmin),
+    tv: Number(ssoUser.tokenVersion ?? 1),
   })
     .setProtectedHeader({ alg: "HS256" })
     .setIssuedAt()

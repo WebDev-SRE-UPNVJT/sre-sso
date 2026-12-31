@@ -1,9 +1,8 @@
-import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
-import { desc, eq } from "drizzle-orm";
+import { desc } from "drizzle-orm";
 import { db } from "@/lib/db";
-import { ssoClient, ssoUser } from "@/db/schema";
-import { SSO_SESSION_COOKIE, verifySsoSession } from "@/lib/ssoCrypto";
+import { ssoClient } from "@/db/schema";
+import { getActiveSsoUser } from "@/lib/session";
 import {
   canAccessClient,
   isAdminUser,
@@ -16,19 +15,8 @@ import LauncherClient from "./LauncherClient";
 export const dynamic = "force-dynamic";
 
 export default async function SsoLauncherPage() {
-  const cookieStore = await cookies();
-  const token = cookieStore.get(SSO_SESSION_COOKIE)?.value;
-  const session = await verifySsoSession(token);
-
-  if (!session?.sub) {
-    redirect("/login");
-  }
-
-  const user = await db.query.ssoUser.findFirst({
-    where: eq(ssoUser.id, session.sub),
-  });
-
-  if (!user || !user.isActive) {
+  const user = await getActiveSsoUser();
+  if (!user) {
     redirect("/login");
   }
 

@@ -83,7 +83,11 @@ export async function POST(req) {
 
     await db
       .update(ssoUser)
-      .set({ passwordHash, updatedAt: now })
+      .set({
+        passwordHash,
+        tokenVersion: sql`${ssoUser.tokenVersion} + 1`,
+        updatedAt: now,
+      })
       .where(eq(ssoUser.id, user.id));
 
     await syncPortalPassword({

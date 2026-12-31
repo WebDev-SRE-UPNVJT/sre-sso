@@ -102,6 +102,30 @@ async function run() {
     `;
 
     await sql`
+      ALTER TABLE "sso"."sso_user"
+      ADD COLUMN IF NOT EXISTS "tokenVersion" integer DEFAULT 1 NOT NULL
+    `;
+
+    await sql`
+      CREATE TABLE IF NOT EXISTS "sso"."sso_admin_audit_log" (
+        "id" serial PRIMARY KEY NOT NULL,
+        "actorUserId" uuid REFERENCES "sso"."sso_user"("id") ON DELETE SET NULL,
+        "actorEmail" varchar(255) NOT NULL,
+        "action" varchar(64) NOT NULL,
+        "targetType" varchar(32) NOT NULL,
+        "targetId" varchar(128),
+        "details" jsonb,
+        "ipAddress" varchar(64),
+        "createdAt" timestamp DEFAULT now() NOT NULL
+      )
+    `;
+
+    await sql`
+      CREATE INDEX IF NOT EXISTS "idx_sso_login_log_rate_limit"
+      ON "sso"."sso_login_log" ("email", "status", "createdAt" DESC)
+    `;
+
+    await sql`
       CREATE INDEX IF NOT EXISTS "idx_sso_pwd_reset_otp_email"
       ON "sso"."sso_password_reset_otp" ("email", "createdAt" DESC)
     `;
@@ -112,6 +136,7 @@ async function run() {
     await sql`ALTER TABLE "sso"."sso_auth_code" ENABLE ROW LEVEL SECURITY`;
     await sql`ALTER TABLE "sso"."sso_login_log" ENABLE ROW LEVEL SECURITY`;
     await sql`ALTER TABLE "sso"."sso_password_reset_otp" ENABLE ROW LEVEL SECURITY`;
+    await sql`ALTER TABLE "sso"."sso_admin_audit_log" ENABLE ROW LEVEL SECURITY`;
 
     // Seed default Portal client if PORTAL_CLIENT_ID & PORTAL_CLIENT_SECRET are provided
     const clientId = process.env.PORTAL_CLIENT_ID || "sre-portal-main";

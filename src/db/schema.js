@@ -21,6 +21,7 @@ export const ssoUser = ssoSchema.table("sso_user", {
   accountType: varchar("accountType", { length: 32 }).default("MEMBER").notNull(), // 'MEMBER' | 'STAFF' | 'ADMIN'
   isActive: boolean("isActive").default(true).notNull(),
   isSuperAdmin: boolean("isSuperAdmin").default(false).notNull(),
+  tokenVersion: integer("tokenVersion").default(1).notNull(),
   lastLoginAt: timestamp("lastLoginAt", { mode: "date" }),
   createdAt: timestamp("createdAt", { mode: "date" }).$defaultFn(() => new Date()).notNull(),
   updatedAt: timestamp("updatedAt", { mode: "date" }).$defaultFn(() => new Date()).notNull(),
@@ -81,5 +82,17 @@ export const ssoPasswordResetOtp = ssoSchema.table("sso_password_reset_otp", {
   resetTokenHash: varchar("resetTokenHash", { length: 128 }),
   resetTokenExpiresAt: timestamp("resetTokenExpiresAt", { mode: "date" }),
   usedAt: timestamp("usedAt", { mode: "date" }),
+  createdAt: timestamp("createdAt", { mode: "date" }).$defaultFn(() => new Date()).notNull(),
+});
+
+export const ssoAdminAuditLog = ssoSchema.table("sso_admin_audit_log", {
+  id: serial("id").primaryKey(),
+  actorUserId: uuid("actorUserId").references(() => ssoUser.id, { onDelete: "set null" }),
+  actorEmail: varchar("actorEmail", { length: 255 }).notNull(),
+  action: varchar("action", { length: 64 }).notNull(),
+  targetType: varchar("targetType", { length: 32 }).notNull(),
+  targetId: varchar("targetId", { length: 128 }),
+  details: jsonb("details"),
+  ipAddress: varchar("ipAddress", { length: 64 }),
   createdAt: timestamp("createdAt", { mode: "date" }).$defaultFn(() => new Date()).notNull(),
 });

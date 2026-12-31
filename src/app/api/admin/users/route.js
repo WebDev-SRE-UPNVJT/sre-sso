@@ -1,27 +1,13 @@
 import { NextResponse } from "next/server";
-import { cookies } from "next/headers";
 import bcrypt from "bcryptjs";
 import { desc, eq, sql } from "drizzle-orm";
 import { db } from "@/lib/db";
 import { ssoUser } from "@/db/schema";
-import { SSO_SESSION_COOKIE, verifySsoSession } from "@/lib/ssoCrypto";
-import { isAdminUser, normalizeRole } from "@/lib/roles";
+import { recordAdminAudit, requireActiveAdmin } from "@/lib/session";
+import { normalizeRole } from "@/lib/roles";
 import { syncPortalUserFields, syncUserToPortal } from "@/lib/portalSync";
 
 export const dynamic = "force-dynamic";
-
-async function requireAdmin() {
-  const cookieStore = await cookies();
-  const token = cookieStore.get(SSO_SESSION_COOKIE)?.value;
-  const session = await verifySsoSession(token);
-  if (!session?.sub) return null;
-
-  const current = await db.query.ssoUser.findFirst({
-    where: eq(ssoUser.id, session.sub),
-  });
-  if (!current || !current.isActive || !isAdminUser(current)) return null;
-  return current;
-}
 
 function serializeUser(u) {
   return {
@@ -38,7 +24,7 @@ function serializeUser(u) {
 }
 
 export async function GET() {
-  const admin = await requireAdmin();
+  const admin = await requireActiveAdmin();
   if (!admin) {
     return NextResponse.json({ error: "Forbidden" }, { status: 403 });
   }
@@ -62,7 +48,7 @@ export async function GET() {
 }
 
 export async function POST(req) {
-  const admin = await requireAdmin();
+  const admin = await requireActiveAdmin();
   if (!admin) {
     return NextResponse.json({ error: "Forbidden" }, { status: 403 });
   }
@@ -74,7 +60,9 @@ export async function POST(req) {
     const password = String(body.password || "");
     const npm = body.npm ? String(body.npm).trim() : null;
     const accountType = normalizeRole(body.accountType);
-    const isSuperAdmin = accountType === "ADMIN" && Boolean(body.isSuperAdmin);
+
+    // Only an existing Super Admin can grant isSuperAdmin
+    const isSuperAdmin = Boolean(admin.isSuperAdmin) && accountType === "ADMIN" && Boolean(body.isSuperAdmin);
 
     if (!name || !email || password.length < 6) {
       return NextResponse.json(
@@ -129,6 +117,19 @@ export async function POST(req) {
       isActive: created.isActive,
     });
 
+    await recordAdminAudit({
+      actor: admin,
+      action: "CREATE_USER",
+      targetType: "sso_user",
+      targetId: created.id,
+      details: {
+        email: created.email,
+        accountType: created.accountType,
+        isSuperAdmin: created.isSuperAdmin,
+      },
+      req,
+    });
+
     return NextResponse.json({ success: true, user: serializeUser(created) }, { status: 201 });
   } catch (error) {
     console.error("[admin/users POST]", error);
@@ -137,7 +138,7 @@ export async function POST(req) {
 }
 
 export async function PATCH(req) {
-  const admin = await requireAdmin();
+  const admin = await requireActiveAdmin();
   if (!admin) {
     return NextResponse.json({ error: "Forbidden" }, { status: 403 });
   }
@@ -156,7 +157,13 @@ export async function PATCH(req) {
       return NextResponse.json({ error: "User tidak ditemukan." }, { status: 404 });
     }
 
-    // Prevent admin from locking themselves out
+    if (target.isSuperAdmin && !admin.isSuperAdmin) {
+      return NextResponse.json(
+        { error: "Hanya Super Admin yang dapat mengubah akun Super Admin." },
+        { status: 403 }
+      );
+    }
+
     if (id === admin.id && body.isActive === false) {
       return NextResponse.json(
         { error: "Anda tidak dapat menonaktifkan akun Anda sendiri." },
@@ -165,8 +172,11 @@ export async function PATCH(req) {
     }
 
     const updates = { updatedAt: new Date() };
+    let shouldBumpTokenVersion = false;
+
     if (body.isActive !== undefined) {
       updates.isActive = Boolean(body.isActive);
+      if (!updates.isActive) shouldBumpTokenVersion = true;
     }
     if (body.accountType !== undefined) {
       const nextRole = normalizeRole(body.accountType);
@@ -177,11 +187,20 @@ export async function PATCH(req) {
         );
       }
       updates.accountType = nextRole;
+      if (nextRole !== normalizeRole(target.accountType)) {
+        shouldBumpTokenVersion = true;
+      }
     }
+
     let newHash = null;
     if (body.newPassword && String(body.newPassword).length >= 6) {
       newHash = await bcrypt.hash(String(body.newPassword), 10);
       updates.passwordHash = newHash;
+      shouldBumpTokenVersion = true;
+    }
+
+    if (shouldBumpTokenVersion) {
+      updates.tokenVersion = sql`${ssoUser.tokenVersion} + 1`;
     }
 
     const [updated] = await db
@@ -206,6 +225,20 @@ export async function PATCH(req) {
       isActive: body.isActive !== undefined ? updated.isActive : undefined,
       accountType: body.accountType !== undefined ? updated.accountType : undefined,
       passwordHash: newHash,
+    });
+
+    await recordAdminAudit({
+      actor: admin,
+      action: "UPDATE_USER",
+      targetType: "sso_user",
+      targetId: updated.id,
+      details: {
+        email: updated.email,
+        ...(body.accountType !== undefined ? { accountType: updated.accountType } : {}),
+        ...(body.isActive !== undefined ? { isActive: updated.isActive } : {}),
+        ...(newHash ? { passwordResetByAdmin: true } : {}),
+      },
+      req,
     });
 
     return NextResponse.json({ success: true, user: serializeUser(updated) });
