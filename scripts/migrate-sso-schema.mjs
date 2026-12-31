@@ -131,8 +131,8 @@ async function run() {
             'Portal Utama SRE UPNVJT',
             'Portal akademik, quest, presensi, work order, dan manajemen organisasi SRE.',
             ${`${portalBase}/api/auth/signin/sre-sso`},
-            ${JSON.stringify(redirectUris)}::jsonb,
-            '["ALL"]'::jsonb,
+            ${sql.json(redirectUris)},
+            ${sql.json(["ALL"])},
             true,
             true
           )

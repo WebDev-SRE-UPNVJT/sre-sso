@@ -37,7 +37,17 @@ export async function GET(req) {
     return NextResponse.json({ error: "invalid_client" }, { status: 400 });
   }
 
-  const allowedUris = Array.isArray(client.redirectUris) ? client.redirectUris : [];
+  let allowedUris = [];
+  if (Array.isArray(client.redirectUris)) {
+    allowedUris = client.redirectUris;
+  } else if (typeof client.redirectUris === "string") {
+    try {
+      const parsed = JSON.parse(client.redirectUris);
+      if (Array.isArray(parsed)) allowedUris = parsed;
+    } catch {
+      allowedUris = [];
+    }
+  }
   if (!redirectUri || !allowedUris.includes(redirectUri)) {
     return NextResponse.json({ error: "invalid_redirect_uri" }, { status: 400 });
   }
