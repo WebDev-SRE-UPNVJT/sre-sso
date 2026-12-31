@@ -1,20 +1,28 @@
 "use client";
 
-import React, { useMemo, useState } from "react";
+import React, { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import Image from "next/image";
 import {
+  AppWindow,
+  ArrowUpRight,
+  Calendar,
   Check,
   Copy,
-  ExternalLink,
   Eye,
   EyeOff,
+  FileText,
+  Globe,
   KeyRound,
   Layers,
+  Link2,
   LogOut,
+  Moon,
   Pencil,
   Plus,
   Search,
+  Settings,
   ShieldCheck,
+  Sun,
   Trash2,
   Users,
   X,
@@ -26,7 +34,37 @@ import {
   normalizeAllowedRoles,
 } from "@/lib/roles";
 
-function RoleCheckboxGroup({ selected, onChange }) {
+function getAppVisual(app) {
+  const key = `${app.clientId || ""} ${app.name || ""}`.toLowerCase();
+  if (key.includes("short") || key.includes("link") || key.includes("url")) {
+    return { Icon: Link2 };
+  }
+  if (key.includes("portal") || key.includes("main") || key.includes("utama")) {
+    return { Icon: Globe };
+  }
+  if (key.includes("event") || key.includes("acara") || key.includes("agenda")) {
+    return { Icon: Calendar };
+  }
+  if (key.includes("doc") || key.includes("arsip") || key.includes("surat")) {
+    return { Icon: FileText };
+  }
+  if (key.includes("admin") || key.includes("manage") || key.includes("setting")) {
+    return { Icon: Settings };
+  }
+  return { Icon: AppWindow };
+}
+
+function getRoleBadgeClass(role, isDark) {
+  if (isDark) {
+    return ROLE_META[role]?.badgeClass || "bg-[#0f2f23] text-[#34d399] border-[#4e7a66]";
+  }
+  if (role === "ADMIN") return "bg-[#fef3c7] text-[#92400e] border-[#f59e0b]/40";
+  if (role === "OFFICER") return "bg-[#ecfdf5] text-[#065f46] border-[#10b981]/40";
+  if (role === "MENTOR") return "bg-[#ecfeff] text-[#155e75] border-[#06b6d4]/40";
+  return "bg-[#f2f7f4] text-[#183328] border-[#cbd9d2]";
+}
+
+function RoleCheckboxGroup({ selected, onChange, isDark }) {
   const isAll = selected.includes("ALL") || SSO_ROLES.every((r) => selected.includes(r));
 
   const toggleAll = () => {
@@ -39,7 +77,7 @@ function RoleCheckboxGroup({ selected, onChange }) {
       ? current.filter((r) => r !== role)
       : [...current, role];
 
-    if (next.length === 0) return; // keep at least 1 role
+    if (next.length === 0) return;
     if (SSO_ROLES.every((r) => next.includes(r))) {
       onChange(["ALL"]);
     } else {
@@ -53,10 +91,14 @@ function RoleCheckboxGroup({ selected, onChange }) {
         <button
           type="button"
           onClick={toggleAll}
-          className={`px-3 py-1.5 rounded-[8px] text-[11px] font-bold border transition-colors cursor-pointer ${
+          className={`px-3.5 py-2 rounded-[10px] text-[12.5px] font-semibold border transition-colors cursor-pointer ${
             isAll
-              ? "bg-[#34d399] text-[#07130e] border-[#34d399]"
-              : "bg-[#07130e] text-[#98aea4] border-[#1f332a] hover:border-[#4e7a66]"
+              ? isDark
+                ? "bg-[#34d399] text-[#052016] border-[#34d399]"
+                : "bg-[#06241a] text-white border-[#06241a]"
+              : isDark
+              ? "bg-[#041710] text-[#9ec0b0] border-[#1c3d2f] hover:border-[#34d399]/60"
+              : "bg-white text-[#435e53] border-[#cbd9d2] hover:border-[#047857]"
           }`}
         >
           Semua Role
@@ -70,15 +112,25 @@ function RoleCheckboxGroup({ selected, onChange }) {
               type="button"
               onClick={() => toggleRole(role)}
               aria-pressed={checked}
-              className={`px-3 py-1.5 rounded-[8px] text-[11px] font-bold border inline-flex items-center gap-1.5 transition-colors cursor-pointer ${
+              className={`px-3.5 py-2 rounded-[10px] text-[12.5px] font-semibold border inline-flex items-center gap-2 transition-colors cursor-pointer ${
                 checked
-                  ? "bg-[#152921] text-[#34d399] border-[#34d399]/70"
-                  : "bg-[#07130e] text-[#7a9488] border-[#1f332a] hover:border-[#4e7a66]"
+                  ? isDark
+                    ? "bg-[#0f2f23] text-[#34d399] border-[#34d399]/70"
+                    : "bg-[#ecfdf5] text-[#065f46] border-[#047857]"
+                  : isDark
+                  ? "bg-[#041710] text-[#7a9488] border-[#1c3d2f] hover:border-[#34d399]/50"
+                  : "bg-white text-[#5c7469] border-[#cbd9d2] hover:border-[#047857]"
               }`}
             >
               <span
-                className={`w-3.5 h-3.5 rounded-[4px] border flex items-center justify-center ${
-                  checked ? "bg-[#34d399] border-[#34d399] text-[#07130e]" : "border-[#4e665a]"
+                className={`w-4 h-4 rounded-[4px] border flex items-center justify-center ${
+                  checked
+                    ? isDark
+                      ? "bg-[#34d399] border-[#34d399] text-[#052016]"
+                      : "bg-[#047857] border-[#047857] text-white"
+                    : isDark
+                    ? "border-[#4e665a]"
+                    : "border-[#9cb5a9]"
                 }`}
               >
                 {checked && <Check className="w-2.5 h-2.5 stroke-[3]" />}
@@ -88,30 +140,37 @@ function RoleCheckboxGroup({ selected, onChange }) {
           );
         })}
       </div>
-      <p className="text-[11px] text-[#8ba599]">
-        Contoh: matikan <strong>MEMBER</strong> untuk layanan internal seperti Shortlink agar tidak tampil di dashboard member.
+      <p className={`text-[12.5px] ${isDark ? "text-[#8ba599]" : "text-[#435e53]"}`}>
+        Matikan <strong>MEMBER</strong> untuk layanan internal seperti Shortlink agar tidak tampil di dashboard anggota.
       </p>
     </div>
   );
 }
 
-function RoleBadges({ allowedAccountTypes }) {
+function RoleBadges({ allowedAccountTypes, isDark }) {
   const roles = normalizeAllowedRoles(allowedAccountTypes);
   if (roles.includes("ALL")) {
     return (
-      <span className="px-2 py-0.5 rounded-[6px] bg-[#152921] border border-[#2f5244] text-[#9be8c7] text-[10px] font-bold uppercase tracking-wide">
+      <span
+        className={`px-2.5 py-0.5 rounded-[6px] border text-[11px] font-semibold uppercase tracking-wide ${
+          isDark
+            ? "bg-[#0f2f23] border-[#2f5244] text-[#9be8c7]"
+            : "bg-[#ecfdf5] border-[#a7f3d0] text-[#065f46]"
+        }`}
+      >
         Semua Role
       </span>
     );
   }
   return (
-    <div className="flex flex-wrap gap-1">
+    <div className="flex flex-wrap gap-1.5">
       {roles.map((r) => (
         <span
           key={r}
-          className={`px-2 py-0.5 rounded-[6px] border text-[10px] font-bold uppercase tracking-wide ${
-            ROLE_META[r]?.badgeClass || "bg-[#152921] text-[#34d399] border-[#4e7a66]"
-          }`}
+          className={`px-2.5 py-0.5 rounded-[6px] border text-[11px] font-semibold uppercase tracking-wide ${getRoleBadgeClass(
+            r,
+            isDark
+          )}`}
         >
           {r}
         </span>
@@ -122,17 +181,140 @@ function RoleBadges({ allowedAccountTypes }) {
 
 export default function LauncherClient({ user, initialClients, initialAllClients }) {
   const isAdmin = Boolean(user.isAdmin || user.isSuperAdmin || user.accountType === "ADMIN");
+  const firstName = (user.name || "Pengguna").split(" ")[0];
+
+  // Theme state persisted in localStorage (default: light to match /login & /forgot-password)
+  const themeStorageKey = "sre_sso_theme";
+  const theme = useSyncExternalStore(
+    (onStoreChange) => {
+      const handleStorage = (e) => {
+        if (!e.key || e.key === themeStorageKey) onStoreChange();
+      };
+      window.addEventListener("storage", handleStorage);
+      window.addEventListener("sre-theme-updated", onStoreChange);
+      return () => {
+        window.removeEventListener("storage", handleStorage);
+        window.removeEventListener("sre-theme-updated", onStoreChange);
+      };
+    },
+    () => {
+      try {
+        const stored = window.localStorage.getItem(themeStorageKey);
+        return stored === "dark" ? "dark" : "light";
+      } catch {
+        return "light";
+      }
+    },
+    () => "light"
+  );
+
+  const isDark = theme === "dark";
+
+  const toggleTheme = () => {
+    const next = isDark ? "light" : "dark";
+    try {
+      window.localStorage.setItem(themeStorageKey, next);
+      window.dispatchEvent(new Event("sre-theme-updated"));
+    } catch {
+      // ignore
+    }
+  };
 
   const [activeTab, setActiveTab] = useState("launcher"); // 'launcher' | 'apps' | 'users'
+  const [appFilter, setAppFilter] = useState("ALL"); // 'ALL' | 'RECENT' | 'GENERAL' | 'RESTRICTED'
+  const [appSearch, setAppSearch] = useState("");
   const [allClients, setAllClients] = useState(
     isAdmin ? initialAllClients || initialClients || [] : initialClients || []
   );
+
+  const [clockText, setClockText] = useState("");
+  useEffect(() => {
+    const updateClock = () => {
+      const now = new Date();
+      const time = now.toLocaleTimeString("id-ID", {
+        hour: "2-digit",
+        minute: "2-digit",
+        hour12: false,
+      });
+      const date = now.toLocaleDateString("id-ID", {
+        weekday: "short",
+        day: "numeric",
+        month: "short",
+      });
+      setClockText(`${date} · ${time} WIB`);
+    };
+    updateClock();
+    const id = setInterval(updateClock, 15000);
+    return () => clearInterval(id);
+  }, []);
+
+  // Recently used apps persisted in localStorage per user
+  const recentStorageKey = `sre_sso_recent_apps_${user.id}`;
+  const recentRaw = useSyncExternalStore(
+    (onStoreChange) => {
+      const handleStorage = (e) => {
+        if (!e.key || e.key === recentStorageKey) onStoreChange();
+      };
+      window.addEventListener("storage", handleStorage);
+      window.addEventListener("sre-recent-apps-updated", onStoreChange);
+      return () => {
+        window.removeEventListener("storage", handleStorage);
+        window.removeEventListener("sre-recent-apps-updated", onStoreChange);
+      };
+    },
+    () => {
+      try {
+        return window.localStorage.getItem(recentStorageKey) || "[]";
+      } catch {
+        return "[]";
+      }
+    },
+    () => "[]"
+  );
+
+  const recentClientIds = useMemo(() => {
+    try {
+      const parsed = JSON.parse(recentRaw);
+      return Array.isArray(parsed) ? parsed.filter((id) => typeof id === "string") : [];
+    } catch {
+      return [];
+    }
+  }, [recentRaw]);
+
+  const recordRecentApp = (clientId) => {
+    if (!clientId) return;
+    const next = [clientId, ...recentClientIds.filter((id) => id !== clientId)].slice(0, 12);
+    try {
+      window.localStorage.setItem(recentStorageKey, JSON.stringify(next));
+      window.dispatchEvent(new Event("sre-recent-apps-updated"));
+    } catch {
+      // ignore
+    }
+  };
+
+  const clearRecentApps = () => {
+    try {
+      window.localStorage.removeItem(recentStorageKey);
+      window.dispatchEvent(new Event("sre-recent-apps-updated"));
+    } catch {
+      // ignore
+    }
+  };
 
   // Password modal
   const [passwordModal, setPasswordModal] = useState(false);
   const [currentPassword, setCurrentPassword] = useState("");
   const [newPassword, setNewPassword] = useState("");
   const [pwdMsg, setPwdMsg] = useState(null);
+
+  useEffect(() => {
+    if (!passwordModal) return;
+    const onKeyDown = (e) => {
+      if (e.key === "Escape") setPasswordModal(false);
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [passwordModal]);
 
   // App create/edit form state
   const [editingClient, setEditingClient] = useState(null);
@@ -170,6 +352,39 @@ export default function LauncherClient({ user, initialClients, initialAllClients
       .filter((c) => c.showInLauncher || isAdmin)
       .filter((c) => canAccessClient(user, c));
   }, [allClients, initialClients, isAdmin, user]);
+
+  const recentValidCount = useMemo(() => {
+    const visibleSet = new Set(visibleClients.map((c) => c.clientId));
+    return recentClientIds.filter((id) => visibleSet.has(id)).length;
+  }, [recentClientIds, visibleClients]);
+
+  const displayedLauncherApps = useMemo(() => {
+    const q = appSearch.trim().toLowerCase();
+    const matchesSearch = (app) => {
+      if (!q) return true;
+      return (
+        (app.name || "").toLowerCase().includes(q) ||
+        (app.clientId || "").toLowerCase().includes(q) ||
+        (app.description || "").toLowerCase().includes(q)
+      );
+    };
+
+    if (appFilter === "RECENT") {
+      const byClientId = new Map(visibleClients.map((c) => [c.clientId, c]));
+      return recentClientIds
+        .map((id) => byClientId.get(id))
+        .filter(Boolean)
+        .filter(matchesSearch);
+    }
+
+    return visibleClients.filter((app) => {
+      const roles = normalizeAllowedRoles(app.allowedAccountTypes);
+      const isGeneral = roles.includes("ALL");
+      if (appFilter === "GENERAL" && !isGeneral) return false;
+      if (appFilter === "RESTRICTED" && isGeneral) return false;
+      return matchesSearch(app);
+    });
+  }, [visibleClients, appFilter, appSearch, recentClientIds]);
 
   const roleMeta = ROLE_META[user.accountType] || ROLE_META.MEMBER;
 
@@ -424,188 +639,416 @@ export default function LauncherClient({ user, initialClients, initialAllClients
     return counts;
   }, [ssoUsers]);
 
+  // Shared theme tokens aligned with /login & /forgot-password
+  const pageClass = isDark
+    ? "sso-dashboard-backdrop text-white"
+    : "bg-white text-[#082419]";
+  const headerBorderClass = isDark ? "border-white/10" : "border-[#e3ede7]";
+  const cardClass = isDark
+    ? "bg-[#082017] border-[#173d2e]"
+    : "bg-[#f8fbf9] border-[#dce7e1]";
+  const inputClass = isDark
+    ? "bg-[#041710] border-[#1c3d2f] focus:border-[#34d399] text-white placeholder:text-[#6f8f81]"
+    : "bg-white border-[#cbd9d2] focus:border-[#047857] text-[#06241a] placeholder:text-[#5c7469]";
+  const mutedTextClass = isDark ? "text-[#9ec0b0]" : "text-[#435e53]";
+  const primaryBtnClass = isDark
+    ? "bg-[#34d399] hover:bg-[#10b981] text-[#052016]"
+    : "bg-[#06241a] hover:bg-[#065f46] text-white";
+
   return (
-    <div className="min-h-screen bg-[#07130e] text-white flex flex-col">
-      {/* Top Header */}
-      <header className="border-b border-[#1f332a] bg-[#0b1b14]/95 sticky top-0 z-30 backdrop-blur">
-        <div className="max-w-6xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-3">
-          <div className="flex items-center gap-3 min-w-0">
-            <Image
-              src="/images/sre-logo-white.webp"
-              alt="SRE UPN Veteran Jawa Timur"
-              width={1101}
-              height={204}
-              priority
-              className="h-7 w-auto shrink-0"
-            />
-            <span className="hidden sm:inline-block h-5 w-px bg-[#1f332a]" aria-hidden="true" />
-            <span className="hidden sm:inline text-xs font-semibold text-[#34d399] uppercase tracking-[0.14em]">
-              SSO Portal
+    <div className={`sso-login-scope relative min-h-[100dvh] flex flex-col overflow-x-hidden transition-colors duration-300 ${pageClass}`}>
+      {/* Top Bar */}
+      <header className={`relative z-20 max-w-6xl w-full mx-auto px-5 sm:px-8 pt-6 pb-4 flex flex-wrap items-center justify-between gap-4 border-b ${headerBorderClass}`}>
+        <div className="flex items-center gap-4 min-w-0">
+          <Image
+            src="/images/sre-logo-white.webp"
+            alt="SRE UPN Veteran Jawa Timur"
+            width={1101}
+            height={204}
+            priority
+            className={`${isDark ? "" : "sso-logo-dark"} h-7 sm:h-8 w-auto shrink-0 select-none`}
+          />
+          {clockText && (
+            <span
+              className={`hidden md:inline text-[13.5px] pl-4 border-l tabular-nums ${
+                isDark ? "text-[#9ec0b0] border-white/15" : "text-[#435e53] border-[#d2e0d9]"
+              }`}
+            >
+              {clockText}
             </span>
-          </div>
-
-          <div className="flex items-center gap-2">
-            <button
-              type="button"
-              onClick={() => {
-                setPwdMsg(null);
-                setPasswordModal(true);
-              }}
-              className="h-9 px-3 rounded-[10px] border border-[#1f332a] bg-[#07130e] hover:border-[#4e7a66] text-xs font-semibold text-[#e8ecc4] inline-flex items-center gap-1.5 cursor-pointer transition-colors"
-            >
-              <KeyRound aria-hidden="true" className="w-3.5 h-3.5" />
-              <span className="hidden sm:inline">Ganti Password</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={handleLogout}
-              className="h-9 px-3 rounded-[10px] border border-[#7f1d1d] bg-[#1f1214] hover:bg-[#2d181b] text-xs font-bold text-[#fca5a5] inline-flex items-center gap-1.5 cursor-pointer transition-colors"
-            >
-              <LogOut aria-hidden="true" className="w-3.5 h-3.5" />
-              <span>Keluar</span>
-            </button>
-          </div>
+          )}
         </div>
+
+        <nav
+          aria-label="Navigasi Akun dan Admin"
+          className="flex flex-wrap items-center gap-2 sm:gap-2.5 text-[13.5px] font-medium"
+        >
+          {isAdmin && (
+            <>
+              <button
+                type="button"
+                onClick={() => handleSwitchTab("launcher")}
+                className={`h-10 px-3.5 rounded-[10px] inline-flex items-center gap-2 transition-colors cursor-pointer ${
+                  activeTab === "launcher"
+                    ? isDark
+                      ? "bg-[#113527] text-[#34d399] font-semibold"
+                      : "bg-[#ecfdf5] text-[#065f46] font-semibold"
+                    : isDark
+                    ? "text-[#b5cfc3] hover:text-white"
+                    : "text-[#435e53] hover:text-[#06241a]"
+                }`}
+              >
+                <AppWindow aria-hidden="true" className="w-4 h-4" />
+                <span>Layanan</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => handleSwitchTab("apps")}
+                className={`h-10 px-3.5 rounded-[10px] inline-flex items-center gap-2 transition-colors cursor-pointer ${
+                  activeTab === "apps"
+                    ? isDark
+                      ? "bg-[#113527] text-[#34d399] font-semibold"
+                      : "bg-[#ecfdf5] text-[#065f46] font-semibold"
+                    : isDark
+                    ? "text-[#b5cfc3] hover:text-white"
+                    : "text-[#435e53] hover:text-[#06241a]"
+                }`}
+              >
+                <Layers aria-hidden="true" className="w-4 h-4" />
+                <span>Kelola Aplikasi</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => handleSwitchTab("users")}
+                className={`h-10 px-3.5 rounded-[10px] inline-flex items-center gap-2 transition-colors cursor-pointer ${
+                  activeTab === "users"
+                    ? isDark
+                      ? "bg-[#113527] text-[#34d399] font-semibold"
+                      : "bg-[#ecfdf5] text-[#065f46] font-semibold"
+                    : isDark
+                    ? "text-[#b5cfc3] hover:text-white"
+                    : "text-[#435e53] hover:text-[#06241a]"
+                }`}
+              >
+                <Users aria-hidden="true" className="w-4 h-4" />
+                <span>Kelola Akun</span>
+              </button>
+            </>
+          )}
+
+          {/* Working Light / Dark Theme Toggle */}
+          <button
+            type="button"
+            onClick={toggleTheme}
+            aria-label={isDark ? "Beralih ke tema terang" : "Beralih ke tema gelap"}
+            aria-pressed={isDark}
+            className={`h-10 px-3 rounded-[10px] border inline-flex items-center gap-1.5 transition-colors cursor-pointer ${
+              isDark
+                ? "border-[#1d4434] bg-[#082017] text-[#d6e8de] hover:border-[#34d399]"
+                : "border-[#cbd9d2] bg-white text-[#183328] hover:border-[#047857]"
+            }`}
+          >
+            {isDark ? (
+              <>
+                <Sun aria-hidden="true" className="w-4 h-4 text-[#fde68a]" />
+                <span className="hidden sm:inline">Terang</span>
+              </>
+            ) : (
+              <>
+                <Moon aria-hidden="true" className="w-4 h-4 text-[#065f46]" />
+                <span className="hidden sm:inline">Gelap</span>
+              </>
+            )}
+          </button>
+
+          <button
+            type="button"
+            onClick={() => {
+              setPwdMsg(null);
+              setPasswordModal(true);
+            }}
+            className={`h-10 px-3.5 rounded-[10px] inline-flex items-center gap-2 transition-colors cursor-pointer ${
+              isDark
+                ? "text-[#cfe3d8] hover:text-white hover:bg-white/5"
+                : "text-[#183328] hover:bg-[#f2f7f4]"
+            }`}
+          >
+            <KeyRound aria-hidden="true" className="w-4 h-4" />
+            <span>Ganti Sandi</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={handleLogout}
+            className={`h-10 px-3.5 rounded-[10px] inline-flex items-center gap-2 transition-colors cursor-pointer ${
+              isDark
+                ? "text-[#fca5a5] hover:bg-[#7f1d1d]/30"
+                : "text-[#991b1b] hover:bg-[#fef2f2]"
+            }`}
+          >
+            <LogOut aria-hidden="true" className="w-4 h-4" />
+            <span>Keluar</span>
+          </button>
+        </nav>
       </header>
 
-      <main className="flex-1 max-w-6xl w-full mx-auto px-4 sm:px-6 py-7 sm:py-9 space-y-7">
-        {/* Account Summary Banner */}
-        <section className="p-5 sm:p-6 rounded-[18px] bg-[#0b1b14] border border-[#1f332a] flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-          <div className="space-y-1.5">
-            <div className="flex flex-wrap items-center gap-2">
-              <span
-                className={`px-2.5 py-0.5 rounded-[6px] border text-[10px] font-bold uppercase tracking-wider ${roleMeta.badgeClass}`}
-              >
-                {user.accountType}
-              </span>
-              {user.npm && (
-                <span className="text-xs font-mono text-[#98aea4]">NPM: {user.npm}</span>
-              )}
-            </div>
-            <h1 className="font-display text-2xl sm:text-[26px] font-bold tracking-tight text-white">
-              {user.name}
-            </h1>
-            <p className="text-xs text-[#98aea4]">{user.email}</p>
-          </div>
+      <main className="relative z-10 flex-1 max-w-6xl w-full mx-auto px-5 sm:px-8 py-8 sm:py-10">
+        {/* TAB 1: LAUNCHER */}
+        {activeTab === "launcher" && (
+          <div className="grid grid-cols-1 lg:grid-cols-[1fr_340px] gap-8 lg:gap-10 items-start">
+            {/* Left Main Workspace */}
+            <div className="space-y-7 min-w-0">
+              {/* Large Display Greeting matching /login */}
+              <div className="space-y-5">
+                <div>
+                  <h1 className="font-display text-[32px] sm:text-[40px] lg:text-[44px] font-bold tracking-tight leading-[1.1]">
+                    Selamat datang, {firstName}
+                  </h1>
+                  <p className={`mt-2 text-[15px] sm:text-[16px] leading-relaxed ${mutedTextClass}`}>
+                    {visibleClients.length > 0
+                      ? `${visibleClients.length} layanan aktif tersedia untuk akun ${user.accountType} Anda.`
+                      : `Belum ada layanan yang dibuka untuk role ${user.accountType}.`}
+                  </p>
+                </div>
 
-          <div className="text-xs text-[#d6e8de] bg-[#11241c] border border-[#1f332a] px-4 py-3 rounded-[12px] flex items-start gap-2.5 max-w-sm">
-            <ShieldCheck aria-hidden="true" className="w-4 h-4 text-[#34d399] shrink-0 mt-0.5" />
-            <span>{roleMeta.desc}</span>
-          </div>
-        </section>
-
-        {/* Admin Navigation Tabs (Hidden for OFFICER & MEMBER) */}
-        {isAdmin && (
-          <nav
-            aria-label="Navigasi Dashboard Admin"
-            className="flex items-center gap-2 overflow-x-auto pb-1 border-b border-[#1f332a]"
-          >
-            {[
-              { id: "launcher", label: "Layanan", icon: ShieldCheck, count: visibleClients.length },
-              { id: "apps", label: "Kelola Aplikasi & Akses", icon: Layers, count: allClients.length },
-              { id: "users", label: "Kelola Akun & Role", icon: Users, count: usersLoaded ? ssoUsers.length : null },
-            ].map((tab) => {
-              const Icon = tab.icon;
-              const active = activeTab === tab.id;
-              return (
-                <button
-                  key={tab.id}
-                  type="button"
-                  onClick={() => handleSwitchTab(tab.id)}
-                  className={`h-10 px-4 rounded-t-[10px] text-xs font-bold inline-flex items-center gap-2 whitespace-nowrap border-b-2 transition-colors cursor-pointer ${
-                    active
-                      ? "text-[#34d399] border-[#34d399] bg-[#0b1b14]"
-                      : "text-[#98aea4] border-transparent hover:text-white"
-                  }`}
-                >
-                  <Icon aria-hidden="true" className="w-4 h-4" />
-                  <span>{tab.label}</span>
-                  {tab.count !== null && (
-                    <span
-                      className={`px-1.5 py-0.5 rounded-full text-[10px] font-mono ${
-                        active ? "bg-[#152921] text-[#34d399]" : "bg-[#12221b] text-[#98aea4]"
+                {/* Underline / Clean Search Bar matching /login voice */}
+                <div className="relative">
+                  <Search
+                    aria-hidden="true"
+                    className={`w-5 h-5 absolute left-4 top-1/2 -translate-y-1/2 pointer-events-none ${
+                      isDark ? "text-[#7fa392]" : "text-[#4a665a]"
+                    }`}
+                  />
+                  <input
+                    type="search"
+                    aria-label="Cari layanan atau aplikasi SRE"
+                    placeholder="Cari layanan atau aplikasi SRE UPNVJT..."
+                    value={appSearch}
+                    onChange={(e) => setAppSearch(e.target.value)}
+                    className={`w-full h-[52px] pl-12 pr-11 rounded-[12px] border text-[15px] transition-colors focus:outline-none ${
+                      isDark
+                        ? "bg-[#082017] border-[#1d4434] text-white placeholder:text-[#7fa392] focus:border-[#34d399]"
+                        : "bg-[#f8fbf9] border-[#cbd9d2] text-[#06241a] placeholder:text-[#5c7469] focus:bg-white focus:border-[#047857]"
+                    }`}
+                  />
+                  {appSearch && (
+                    <button
+                      type="button"
+                      onClick={() => setAppSearch("")}
+                      aria-label="Hapus pencarian"
+                      className={`absolute right-3 top-1/2 -translate-y-1/2 p-1.5 rounded-full cursor-pointer ${
+                        isDark
+                          ? "text-[#9ec0b0] hover:bg-white/10"
+                          : "text-[#4a665a] hover:bg-[#ecfdf5]"
                       }`}
                     >
-                      {tab.count}
-                    </span>
+                      <X className="w-4 h-4" />
+                    </button>
                   )}
-                </button>
-              );
-            })}
-          </nav>
-        )}
+                </div>
+              </div>
 
-        {/* TAB 1: LAUNCHER (Filtered by role) */}
-        {activeTab === "launcher" && (
-          <section className="space-y-4">
-            <div className="flex items-center justify-between gap-2">
-              <h2 className="font-display text-lg font-bold text-white">Layanan & Aplikasi SRE</h2>
-              <span className="text-xs text-[#98aea4]">{visibleClients.length} layanan tersedia</span>
+              {/* Filter Tabs + App Launcher Cards */}
+              <div className="space-y-5">
+                <div
+                  className={`flex flex-wrap items-center justify-between gap-3 text-[14px] border-b pb-3 ${
+                    isDark ? "border-white/10" : "border-[#dce7e1]"
+                  }`}
+                >
+                  <div className="flex flex-wrap items-center gap-6">
+                    {[
+                      { id: "ALL", label: "Semua Layanan" },
+                      { id: "RECENT", label: `Terakhir Dibuka (${recentValidCount})` },
+                      { id: "GENERAL", label: "Umum" },
+                      { id: "RESTRICTED", label: "Khusus Role" },
+                    ].map((f) => {
+                      const active = appFilter === f.id;
+                      return (
+                        <button
+                          key={f.id}
+                          type="button"
+                          onClick={() => setAppFilter(f.id)}
+                          className={`pb-3 -mb-[13px] border-b-2 transition-colors cursor-pointer ${
+                            active
+                              ? isDark
+                                ? "text-white font-semibold border-[#34d399]"
+                                : "text-[#06241a] font-semibold border-[#047857]"
+                              : isDark
+                              ? "text-[#8eb0a0] hover:text-white border-transparent"
+                              : "text-[#435e53] hover:text-[#06241a] border-transparent"
+                          }`}
+                        >
+                          {f.label}
+                        </button>
+                      );
+                    })}
+                  </div>
+
+                  {appFilter === "RECENT" && recentValidCount > 0 && (
+                    <button
+                      type="button"
+                      onClick={clearRecentApps}
+                      className={`text-[13px] underline underline-offset-4 cursor-pointer ${
+                        isDark
+                          ? "text-[#9ec0b0] hover:text-[#fca5a5]"
+                          : "text-[#435e53] hover:text-[#991b1b]"
+                      }`}
+                    >
+                      Hapus riwayat
+                    </button>
+                  )}
+                </div>
+
+                {displayedLauncherApps.length === 0 ? (
+                  <div className={`p-8 rounded-[16px] border text-center text-[14px] ${cardClass} ${mutedTextClass}`}>
+                    {appFilter === "RECENT"
+                      ? "Belum ada layanan yang dibuka baru-baru ini."
+                      : visibleClients.length === 0
+                      ? `Belum ada aplikasi yang diizinkan untuk role ${user.accountType}.`
+                      : "Tidak ada layanan yang cocok dengan pencarian Anda."}
+                  </div>
+                ) : (
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                    {displayedLauncherApps.map((app) => {
+                      const { Icon } = getAppVisual(app);
+                      return (
+                        <a
+                          key={app.id}
+                          href={app.launchUrl}
+                          onClick={() => recordRecentApp(app.clientId)}
+                          className={`group p-5 rounded-[16px] border transition-colors flex items-start gap-4 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#047857] ${
+                            isDark
+                              ? "bg-[#082017] hover:bg-[#0c2b1f] border-[#173d2e] hover:border-[#34d399]/70"
+                              : "bg-white hover:bg-[#f6fbf8] border-[#d3e0d8] hover:border-[#047857]"
+                          }`}
+                        >
+                          <div
+                            className={`w-12 h-12 rounded-[13px] shrink-0 flex items-center justify-center ${
+                              isDark
+                                ? "bg-[#113527] text-[#34d399]"
+                                : "bg-[#ecfdf5] text-[#047857]"
+                            }`}
+                          >
+                            <Icon aria-hidden="true" className="w-6 h-6" />
+                          </div>
+
+                          <div className="min-w-0 flex-1 space-y-1.5">
+                            <div className="flex items-start justify-between gap-2">
+                              <span
+                                className={`font-display text-[17px] font-bold leading-snug transition-colors ${
+                                  isDark
+                                    ? "text-white group-hover:text-[#34d399]"
+                                    : "text-[#06241a] group-hover:text-[#047857]"
+                                }`}
+                              >
+                                {app.name}
+                              </span>
+                              <ArrowUpRight
+                                aria-hidden="true"
+                                className={`w-4 h-4 shrink-0 mt-1 transition-colors ${
+                                  isDark
+                                    ? "text-[#769a89] group-hover:text-[#34d399]"
+                                    : "text-[#5c7469] group-hover:text-[#047857]"
+                                }`}
+                              />
+                            </div>
+
+                            <p className={`text-[14px] leading-relaxed line-clamp-2 ${mutedTextClass}`}>
+                              {app.description || "Masuk otomatis dengan akun terpusat SRE UPNVJT."}
+                            </p>
+
+                            <div className="pt-1 flex items-center justify-between gap-2 flex-wrap">
+                              <span
+                                className={`text-[12px] font-mono ${
+                                  isDark ? "text-[#769a89]" : "text-[#5c7469]"
+                                }`}
+                              >
+                                {app.clientId}
+                              </span>
+                              {isAdmin && (
+                                <RoleBadges
+                                  allowedAccountTypes={app.allowedAccountTypes}
+                                  isDark={isDark}
+                                />
+                              )}
+                            </div>
+                          </div>
+                        </a>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
             </div>
 
-            {visibleClients.length === 0 ? (
-              <div className="p-10 rounded-[18px] border border-[#1f332a] bg-[#0b1b14] text-center text-sm text-[#98aea4]">
-                Belum ada aplikasi terdaftar yang aktif untuk role {user.accountType}.
-              </div>
-            ) : (
-              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-                {visibleClients.map((app) => (
-                  <a
-                    key={app.id}
-                    href={app.launchUrl}
-                    className="group p-5 rounded-[14px] bg-[#0b1b14] border border-[#1f332a] hover:border-[#34d399] flex flex-col justify-between gap-4 transition-colors"
+            {/* Right Sidebar: Kinetic Energy Wave Banner + Account Card matching /login */}
+            <aside className="space-y-5">
+              {/* Signature Kinetic Wave Visual Card (connects 1:1 with /login's right panel) */}
+              <div className="relative h-44 rounded-[22px] overflow-hidden bg-[#031610] border border-[#173d2e]">
+                <Image
+                  src="/images/sre-energy-wave.jpg"
+                  alt="Visual gelombang energi baru terbarukan SRE UPNVJT"
+                  fill
+                  sizes="(min-width: 1024px) 340px, 100vw"
+                  className="object-cover object-center"
+                />
+                <div className="sso-art-scrim absolute inset-0" aria-hidden="true" />
+                <div className="relative z-10 h-full p-5 flex flex-col justify-between">
+                  <span
+                    className={`self-start px-2.5 py-1 rounded-[7px] border text-[11px] font-bold uppercase tracking-wider bg-[#031610]/70 text-[#d1fae5] border-[#34d399]/35`}
                   >
-                    <div className="space-y-2.5">
-                      <div className="flex items-start justify-between gap-2">
-                        <span className="font-display text-base font-bold text-white group-hover:text-[#34d399] transition-colors">
-                          {app.name}
-                        </span>
-                        <ExternalLink
-                          aria-hidden="true"
-                          className="w-4 h-4 text-[#98aea4] group-hover:text-[#34d399] shrink-0 mt-0.5"
-                        />
-                      </div>
-                      <p className="text-xs text-[#98aea4] leading-relaxed">
-                        {app.description || "Masuk otomatis dengan akun terpusat SRE UPNVJT."}
-                      </p>
-                      {isAdmin && (
-                        <div className="pt-1 flex items-center gap-2 flex-wrap">
-                          <RoleBadges allowedAccountTypes={app.allowedAccountTypes} />
-                          {!app.showInLauncher && (
-                            <span className="px-2 py-0.5 rounded-[6px] bg-[#1f1214] border border-[#7f1d1d] text-[#fca5a5] text-[10px] font-bold">
-                              Tersembunyi
-                            </span>
-                          )}
-                        </div>
-                      )}
+                    {user.accountType}
+                  </span>
+                  <div>
+                    <div className="font-display text-[19px] font-bold text-white leading-tight truncate">
+                      {user.name}
                     </div>
-
-                    <div className="pt-3 border-t border-[#1f332a] flex items-center justify-between text-[11px] font-bold">
-                      <span className="text-[#d6e8de] font-mono truncate pr-2">{app.clientId}</span>
-                      <span className="text-[#34d399] shrink-0">Buka Layanan</span>
+                    <div className="text-[13px] text-[#d1fae5]/90 truncate mt-0.5">
+                      {user.email}
                     </div>
-                  </a>
-                ))}
+                  </div>
+                </div>
               </div>
-            )}
-          </section>
+
+              {/* Account Details Card */}
+              <div className={`p-5 rounded-[18px] border space-y-3 ${cardClass}`}>
+                <h2 className="font-display text-[16px] font-bold">Informasi Akun</h2>
+                <p className={`text-[13.5px] leading-relaxed ${mutedTextClass}`}>
+                  {roleMeta.desc}
+                </p>
+                {user.npm && (
+                  <div className={`text-[13px] font-mono ${mutedTextClass}`}>
+                    NPM: {user.npm}
+                  </div>
+                )}
+                <div
+                  className={`pt-3 border-t flex items-center gap-2 text-[13px] font-medium ${
+                    isDark
+                      ? "border-[#173d2e] text-[#34d399]"
+                      : "border-[#dce7e1] text-[#047857]"
+                  }`}
+                >
+                  <ShieldCheck aria-hidden="true" className="w-4 h-4 shrink-0" />
+                  <span>Sesi masuk aktif</span>
+                </div>
+              </div>
+            </aside>
+          </div>
         )}
 
         {/* TAB 2: ADMIN MANAGE APPS & ROLE ACCESS */}
         {isAdmin && activeTab === "apps" && (
-          <section className="grid grid-cols-1 lg:grid-cols-[minmax(320px,420px)_1fr] gap-6 items-start">
-            {/* Create / Edit Form */}
-            <div className="p-5 sm:p-6 rounded-[18px] bg-[#0b1b14] border border-[#1f332a] space-y-4">
+          <section className="grid grid-cols-1 lg:grid-cols-[minmax(340px,430px)_1fr] gap-7 items-start">
+            <div className={`p-6 rounded-[18px] border space-y-5 ${cardClass}`}>
               <div className="flex items-center justify-between">
-                <h2 className="font-display text-base font-bold text-white">
+                <h2 className="font-display text-[19px] font-bold">
                   {editingClient ? `Edit: ${editingClient.name}` : "Tambah Layanan Baru"}
                 </h2>
                 {editingClient && (
                   <button
                     type="button"
                     onClick={resetAppForm}
-                    className="text-xs text-[#98aea4] hover:text-white underline cursor-pointer"
+                    className={`text-[13.5px] underline cursor-pointer ${mutedTextClass}`}
                   >
                     Batal
                   </button>
@@ -613,11 +1056,17 @@ export default function LauncherClient({ user, initialClients, initialAllClients
               </div>
 
               {createdSecret && (
-                <div className="p-4 rounded-[12px] bg-[#152921] border border-[#34d399] space-y-2 text-xs">
-                  <div className="font-bold text-[#34d399]">
+                <div
+                  className={`p-4 rounded-[12px] border space-y-2 text-[13px] ${
+                    isDark
+                      ? "bg-[#0f2f23] border-[#34d399] text-white"
+                      : "bg-[#ecfdf5] border-[#047857] text-[#06241a]"
+                  }`}
+                >
+                  <div className={`font-bold ${isDark ? "text-[#34d399]" : "text-[#065f46]"}`}>
                     Simpan Client Secret sekarang (hanya muncul sekali):
                   </div>
-                  <div className="font-mono text-white break-all">
+                  <div className="font-mono break-all">
                     SSO_CLIENT_ID=&quot;{createdSecret.clientId}&quot;
                     <br />
                     SSO_CLIENT_SECRET=&quot;{createdSecret.secret}&quot;
@@ -631,7 +1080,7 @@ export default function LauncherClient({ user, initialClients, initialAllClients
                       setCopiedSecret(true);
                       setTimeout(() => setCopiedSecret(false), 2000);
                     }}
-                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-[8px] bg-[#34d399] text-[#07130e] font-bold cursor-pointer"
+                    className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-[8px] font-bold cursor-pointer ${primaryBtnClass}`}
                   >
                     {copiedSecret ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
                     <span>{copiedSecret ? "Tersalin" : "Salin Env"}</span>
@@ -639,21 +1088,21 @@ export default function LauncherClient({ user, initialClients, initialAllClients
                 </div>
               )}
 
-              <form onSubmit={handleSaveClient} className="space-y-3.5 text-xs">
+              <form onSubmit={handleSaveClient} className="space-y-4 text-[14px]">
                 <div>
-                  <label className="block text-[#cfe3d8] font-semibold mb-1">Nama Layanan</label>
+                  <label className="block font-semibold mb-1.5 text-[13px]">Nama Layanan</label>
                   <input
                     type="text"
                     required
                     placeholder="mis. Shortlink SRE"
                     value={appName}
                     onChange={(e) => setAppName(e.target.value)}
-                    className="w-full h-10 px-3 rounded-[10px] bg-[#07130e] border border-[#1f332a] focus:border-[#34d399] focus:outline-none text-white"
+                    className={`w-full h-11 px-3.5 rounded-[10px] border focus:outline-none ${inputClass}`}
                   />
                 </div>
 
                 <div>
-                  <label className="block text-[#cfe3d8] font-semibold mb-1">Client ID</label>
+                  <label className="block font-semibold mb-1.5 text-[13px]">Client ID</label>
                   <input
                     type="text"
                     required
@@ -661,25 +1110,25 @@ export default function LauncherClient({ user, initialClients, initialAllClients
                     placeholder="mis. sre-shortlink"
                     value={appClientId}
                     onChange={(e) => setAppClientId(e.target.value)}
-                    className="w-full h-10 px-3 rounded-[10px] bg-[#07130e] border border-[#1f332a] focus:border-[#34d399] focus:outline-none font-mono text-white disabled:opacity-50"
+                    className={`w-full h-11 px-3.5 rounded-[10px] border focus:outline-none font-mono disabled:opacity-50 ${inputClass}`}
                   />
                 </div>
 
                 <div>
-                  <label className="block text-[#cfe3d8] font-semibold mb-1">Launch URL</label>
+                  <label className="block font-semibold mb-1.5 text-[13px]">Launch URL</label>
                   <input
                     type="url"
                     required
                     placeholder="https://link.sreupnjatim.com/api/auth/signin/sre-sso"
                     value={appLaunchUrl}
                     onChange={(e) => setAppLaunchUrl(e.target.value)}
-                    className="w-full h-10 px-3 rounded-[10px] bg-[#07130e] border border-[#1f332a] focus:border-[#34d399] focus:outline-none text-white"
+                    className={`w-full h-11 px-3.5 rounded-[10px] border focus:outline-none ${inputClass}`}
                   />
                 </div>
 
                 <div>
-                  <label className="block text-[#cfe3d8] font-semibold mb-1">
-                    Redirect URI (pisahkan dengan baris baru jika lebih dari 1)
+                  <label className="block font-semibold mb-1.5 text-[13px]">
+                    Redirect URI (pisahkan baris baru jika lebih dari 1)
                   </label>
                   <textarea
                     required
@@ -687,44 +1136,48 @@ export default function LauncherClient({ user, initialClients, initialAllClients
                     placeholder="https://link.sreupnjatim.com/api/auth/callback/sre-sso"
                     value={appRedirectUris}
                     onChange={(e) => setAppRedirectUris(e.target.value)}
-                    className="w-full p-3 rounded-[10px] bg-[#07130e] border border-[#1f332a] focus:border-[#34d399] focus:outline-none text-white resize-y"
+                    className={`w-full p-3.5 rounded-[10px] border focus:outline-none resize-y ${inputClass}`}
                   />
                 </div>
 
                 <div>
-                  <label className="block text-[#cfe3d8] font-semibold mb-1">Deskripsi Singkat</label>
+                  <label className="block font-semibold mb-1.5 text-[13px]">Deskripsi Singkat</label>
                   <input
                     type="text"
                     placeholder="Pemendek tautan internal pengurus SRE"
                     value={appDescription}
                     onChange={(e) => setAppDescription(e.target.value)}
-                    className="w-full h-10 px-3 rounded-[10px] bg-[#07130e] border border-[#1f332a] focus:border-[#34d399] focus:outline-none text-white"
+                    className={`w-full h-11 px-3.5 rounded-[10px] border focus:outline-none ${inputClass}`}
                   />
                 </div>
 
                 <div className="pt-1">
-                  <label className="block text-[#cfe3d8] font-semibold mb-2">Role yang Diizinkan</label>
-                  <RoleCheckboxGroup selected={appAllowedRoles} onChange={setAppAllowedRoles} />
+                  <label className="block font-semibold mb-2 text-[13px]">Role yang Diizinkan</label>
+                  <RoleCheckboxGroup
+                    selected={appAllowedRoles}
+                    onChange={setAppAllowedRoles}
+                    isDark={isDark}
+                  />
                 </div>
 
-                <div className="flex flex-wrap items-center gap-4 pt-1">
-                  <label className="inline-flex items-center gap-2 cursor-pointer text-[#d6e8de]">
+                <div className="flex flex-wrap items-center gap-5 pt-1 text-[13.5px]">
+                  <label className="inline-flex items-center gap-2 cursor-pointer">
                     <input
                       type="checkbox"
                       checked={appShowInLauncher}
                       onChange={(e) => setAppShowInLauncher(e.target.checked)}
-                      className="accent-[#34d399] w-4 h-4"
+                      className="accent-[#047857] w-4 h-4"
                     />
                     <span>Tampil di Launcher</span>
                   </label>
 
                   {editingClient && (
-                    <label className="inline-flex items-center gap-2 cursor-pointer text-[#d6e8de]">
+                    <label className="inline-flex items-center gap-2 cursor-pointer">
                       <input
                         type="checkbox"
                         checked={appIsActive}
                         onChange={(e) => setAppIsActive(e.target.checked)}
-                        className="accent-[#34d399] w-4 h-4"
+                        className="accent-[#047857] w-4 h-4"
                       />
                       <span>Aktif</span>
                     </label>
@@ -732,7 +1185,17 @@ export default function LauncherClient({ user, initialClients, initialAllClients
                 </div>
 
                 {appMsg && (
-                  <p className={`font-semibold ${appMsg.type === "ok" ? "text-[#34d399]" : "text-[#fca5a5]"}`}>
+                  <p
+                    className={`text-[13.5px] font-semibold ${
+                      appMsg.type === "ok"
+                        ? isDark
+                          ? "text-[#34d399]"
+                          : "text-[#047857]"
+                        : isDark
+                        ? "text-[#fca5a5]"
+                        : "text-[#991b1b]"
+                    }`}
+                  >
                     {appMsg.text}
                   </p>
                 )}
@@ -740,7 +1203,7 @@ export default function LauncherClient({ user, initialClients, initialAllClients
                 <button
                   type="submit"
                   disabled={saving}
-                  className="w-full h-10 rounded-[10px] bg-[#34d399] hover:bg-[#10b981] text-[#07130e] font-bold inline-flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-60"
+                  className={`w-full h-11 rounded-[10px] font-semibold inline-flex items-center justify-center gap-2 cursor-pointer disabled:opacity-60 transition-colors ${primaryBtnClass}`}
                 >
                   {editingClient ? <Check className="w-4 h-4" /> : <Plus className="w-4 h-4" />}
                   <span>
@@ -754,48 +1217,61 @@ export default function LauncherClient({ user, initialClients, initialAllClients
               </form>
             </div>
 
-            {/* Client List */}
-            <div className="space-y-3">
+            <div className="space-y-3.5">
               {allClients.length === 0 ? (
-                <div className="p-8 rounded-[18px] bg-[#0b1b14] border border-[#1f332a] text-center text-xs text-[#98aea4]">
+                <div className={`p-8 rounded-[16px] border text-center text-[14px] ${cardClass} ${mutedTextClass}`}>
                   Belum ada aplikasi terdaftar.
                 </div>
               ) : (
                 allClients.map((c) => (
                   <div
                     key={c.id}
-                    className={`p-4 sm:p-5 rounded-[14px] bg-[#0b1b14] border transition-colors ${
-                      editingClient?.id === c.id ? "border-[#34d399]" : "border-[#1f332a]"
+                    className={`p-5 rounded-[16px] border transition-colors ${cardClass} ${
+                      editingClient?.id === c.id
+                        ? isDark
+                          ? "!border-[#34d399]"
+                          : "!border-[#047857]"
+                        : ""
                     }`}
                   >
-                    <div className="flex items-start justify-between gap-3">
+                    <div className="flex items-start justify-between gap-4">
                       <div className="min-w-0 space-y-1.5">
                         <div className="flex flex-wrap items-center gap-2">
-                          <span className="font-display text-sm font-bold text-white">{c.name}</span>
+                          <span className="font-display text-[17px] font-bold">{c.name}</span>
                           {c.isActive === false && (
-                            <span className="px-2 py-0.5 rounded-[5px] bg-[#1f1214] border border-[#7f1d1d] text-[#fca5a5] text-[10px] font-bold">
+                            <span className="px-2 py-0.5 rounded-[6px] bg-[#fef2f2] border border-[#fecaca] text-[#991b1b] text-[11px] font-bold">
                               Nonaktif
                             </span>
                           )}
                           {!c.showInLauncher && (
-                            <span className="px-2 py-0.5 rounded-[5px] bg-[#1a221f] border border-[#3a4f46] text-[#98aea4] text-[10px] font-bold">
+                            <span
+                              className={`px-2 py-0.5 rounded-[6px] border text-[11px] font-semibold ${
+                                isDark
+                                  ? "bg-[#132920] border-[#2f5244] text-[#9ec0b0]"
+                                  : "bg-[#f2f7f4] border-[#cbd9d2] text-[#435e53]"
+                              }`}
+                            >
                               Disembunyikan
                             </span>
                           )}
                         </div>
-                        <div className="text-[11px] font-mono text-[#98aea4] break-all">{c.clientId}</div>
-                        <div className="text-[11px] text-[#7ea192] break-all">{c.launchUrl}</div>
-                        <div className="pt-1">
-                          <RoleBadges allowedAccountTypes={c.allowedAccountTypes} />
+                        <div className={`text-[13px] font-mono break-all ${mutedTextClass}`}>{c.clientId}</div>
+                        <div className={`text-[13px] break-all ${mutedTextClass}`}>{c.launchUrl}</div>
+                        <div className="pt-1.5">
+                          <RoleBadges allowedAccountTypes={c.allowedAccountTypes} isDark={isDark} />
                         </div>
                       </div>
 
-                      <div className="flex items-center gap-1.5 shrink-0">
+                      <div className="flex items-center gap-2 shrink-0">
                         <button
                           type="button"
                           onClick={() => startEditClient(c)}
                           aria-label={`Edit ${c.name}`}
-                          className="h-8 px-2.5 rounded-[8px] border border-[#2f5244] bg-[#152921] hover:bg-[#1a342a] text-[#34d399] text-[11px] font-bold inline-flex items-center gap-1 cursor-pointer"
+                          className={`h-9 px-3 rounded-[8px] border text-[12.5px] font-semibold inline-flex items-center gap-1.5 cursor-pointer ${
+                            isDark
+                              ? "border-[#2f5244] bg-[#0f2f23] hover:bg-[#164131] text-[#34d399]"
+                              : "border-[#cbd9d2] bg-white hover:bg-[#ecfdf5] text-[#065f46]"
+                          }`}
                         >
                           <Pencil className="w-3.5 h-3.5" />
                           <span>Edit</span>
@@ -804,9 +1280,13 @@ export default function LauncherClient({ user, initialClients, initialAllClients
                           type="button"
                           onClick={() => handleDeleteClient(c)}
                           aria-label={`Hapus ${c.name}`}
-                          className="h-8 w-8 rounded-[8px] border border-[#7f1d1d] bg-[#1f1214] hover:bg-[#2d181b] text-[#fca5a5] inline-flex items-center justify-center cursor-pointer"
+                          className={`h-9 w-9 rounded-[8px] border inline-flex items-center justify-center cursor-pointer ${
+                            isDark
+                              ? "border-[#7f1d1d] bg-[#1f1214] hover:bg-[#2d181b] text-[#fca5a5]"
+                              : "border-[#fecaca] bg-[#fef2f2] hover:bg-[#fee2e2] text-[#991b1b]"
+                          }`}
                         >
-                          <Trash2 className="w-3.5 h-3.5" />
+                          <Trash2 className="w-4 h-4" />
                         </button>
                       </div>
                     </div>
@@ -819,21 +1299,20 @@ export default function LauncherClient({ user, initialClients, initialAllClients
 
         {/* TAB 3: ADMIN MANAGE USERS & ROLES */}
         {isAdmin && activeTab === "users" && (
-          <section className="space-y-5">
-            {/* Add user form */}
+          <section className="space-y-6">
             <form
               onSubmit={handleCreateSsoUser}
-              className="p-5 sm:p-6 rounded-[18px] bg-[#0b1b14] border border-[#1f332a] space-y-4"
+              className={`p-6 rounded-[18px] border space-y-4 ${cardClass}`}
             >
-              <h2 className="font-display text-base font-bold text-white">Tambah Akun SSO Baru</h2>
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 text-xs">
+              <h2 className="font-display text-[19px] font-bold">Tambah Akun SSO Baru</h2>
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5 text-[14px]">
                 <input
                   type="text"
                   required
                   placeholder="Nama Lengkap"
                   value={uName}
                   onChange={(e) => setUName(e.target.value)}
-                  className="h-10 px-3 rounded-[10px] bg-[#07130e] border border-[#1f332a] focus:border-[#34d399] focus:outline-none text-white"
+                  className={`h-11 px-3.5 rounded-[10px] border focus:outline-none ${inputClass}`}
                 />
                 <input
                   type="email"
@@ -841,20 +1320,20 @@ export default function LauncherClient({ user, initialClients, initialAllClients
                   placeholder="Email"
                   value={uEmail}
                   onChange={(e) => setUEmail(e.target.value)}
-                  className="h-10 px-3 rounded-[10px] bg-[#07130e] border border-[#1f332a] focus:border-[#34d399] focus:outline-none text-white"
+                  className={`h-11 px-3.5 rounded-[10px] border focus:outline-none ${inputClass}`}
                 />
                 <input
                   type="text"
                   placeholder="NPM (opsional)"
                   value={uNpm}
                   onChange={(e) => setUNpm(e.target.value)}
-                  className="h-10 px-3 rounded-[10px] bg-[#07130e] border border-[#1f332a] focus:border-[#34d399] focus:outline-none text-white"
+                  className={`h-11 px-3.5 rounded-[10px] border focus:outline-none ${inputClass}`}
                 />
                 <select
                   value={uRole}
                   onChange={(e) => setURole(e.target.value)}
                   aria-label="Pilih Role Akun"
-                  className="h-10 px-3 rounded-[10px] bg-[#07130e] border border-[#1f332a] focus:border-[#34d399] focus:outline-none text-white"
+                  className={`h-11 px-3.5 rounded-[10px] border focus:outline-none ${inputClass}`}
                 >
                   {SSO_ROLES.map((r) => (
                     <option key={r} value={r}>
@@ -870,13 +1349,13 @@ export default function LauncherClient({ user, initialClients, initialAllClients
                     placeholder="Password (min. 6 karakter)"
                     value={uPassword}
                     onChange={(e) => setUPassword(e.target.value)}
-                    className="w-full h-10 pl-3 pr-10 rounded-[10px] bg-[#07130e] border border-[#1f332a] focus:border-[#34d399] focus:outline-none text-white"
+                    className={`w-full h-11 pl-3.5 pr-11 rounded-[10px] border focus:outline-none ${inputClass}`}
                   />
                   <button
                     type="button"
                     onClick={() => setShowUPassword((p) => !p)}
                     aria-label={showUPassword ? "Sembunyikan password" : "Tampilkan password"}
-                    className="absolute right-2 top-1/2 -translate-y-1/2 p-1 text-[#98aea4] hover:text-white cursor-pointer"
+                    className={`absolute right-2.5 top-1/2 -translate-y-1/2 p-1.5 cursor-pointer ${mutedTextClass}`}
                   >
                     {showUPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
                   </button>
@@ -884,7 +1363,7 @@ export default function LauncherClient({ user, initialClients, initialAllClients
                 <button
                   type="submit"
                   disabled={saving}
-                  className="h-10 rounded-[10px] bg-[#34d399] hover:bg-[#10b981] text-[#07130e] font-bold inline-flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-60"
+                  className={`h-11 rounded-[10px] font-semibold inline-flex items-center justify-center gap-2 cursor-pointer disabled:opacity-60 transition-colors ${primaryBtnClass}`}
                 >
                   <Plus className="w-4 h-4" />
                   <span>{saving ? "Menyimpan..." : "Tambah Akun"}</span>
@@ -892,24 +1371,35 @@ export default function LauncherClient({ user, initialClients, initialAllClients
               </div>
 
               {userMsg && (
-                <p className={`text-xs font-semibold ${userMsg.type === "ok" ? "text-[#34d399]" : "text-[#fca5a5]"}`}>
+                <p
+                  className={`text-[13.5px] font-semibold ${
+                    userMsg.type === "ok"
+                      ? isDark
+                        ? "text-[#34d399]"
+                        : "text-[#047857]"
+                      : isDark
+                      ? "text-[#fca5a5]"
+                      : "text-[#991b1b]"
+                  }`}
+                >
                   {userMsg.text}
                 </p>
               )}
             </form>
 
-            {/* Filter & Search */}
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-              <div className="flex flex-wrap items-center gap-1.5">
+              <div className="flex flex-wrap items-center gap-2">
                 {["ALL", ...SSO_ROLES].map((r) => (
                   <button
                     key={r}
                     type="button"
                     onClick={() => setRoleFilter(r)}
-                    className={`px-3 py-1.5 rounded-[8px] text-[11px] font-bold border transition-colors cursor-pointer ${
+                    className={`px-3.5 py-2 rounded-[10px] text-[12.5px] font-semibold border transition-colors cursor-pointer ${
                       roleFilter === r
-                        ? "bg-[#34d399] text-[#07130e] border-[#34d399]"
-                        : "bg-[#0b1b14] text-[#98aea4] border-[#1f332a] hover:border-[#4e7a66]"
+                        ? primaryBtnClass + " border-transparent"
+                        : isDark
+                        ? "bg-[#082017] text-[#9ec0b0] border-[#173d2e] hover:border-[#34d399]/60"
+                        : "bg-white text-[#435e53] border-[#cbd9d2] hover:border-[#047857]"
                     }`}
                   >
                     {r === "ALL" ? "Semua" : r} ({roleCounts[r] ?? 0})
@@ -917,56 +1407,65 @@ export default function LauncherClient({ user, initialClients, initialAllClients
                 ))}
               </div>
 
-              <div className="relative w-full sm:w-72">
+              <div className="relative w-full sm:w-80">
                 <Search
                   aria-hidden="true"
-                  className="w-4 h-4 text-[#7ea192] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"
+                  className={`w-4 h-4 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none ${mutedTextClass}`}
                 />
                 <input
                   type="text"
                   placeholder="Cari nama, email, NPM..."
                   value={userSearch}
                   onChange={(e) => setUserSearch(e.target.value)}
-                  className="w-full h-9 pl-9 pr-3 rounded-[10px] bg-[#0b1b14] border border-[#1f332a] focus:border-[#34d399] focus:outline-none text-xs text-white"
+                  className={`w-full h-11 pl-10 pr-3.5 rounded-[10px] border focus:outline-none text-[14px] ${inputClass}`}
                 />
               </div>
             </div>
 
-            {/* User List */}
-            <div className="rounded-[16px] bg-[#0b1b14] border border-[#1f332a] overflow-hidden">
+            <div className={`rounded-[16px] border overflow-hidden ${cardClass}`}>
               {!usersLoaded ? (
-                <div className="p-8 text-center text-xs text-[#98aea4]">Memuat daftar akun...</div>
+                <div className={`p-8 text-center text-[14px] ${mutedTextClass}`}>Memuat daftar akun...</div>
               ) : filteredUsers.length === 0 ? (
-                <div className="p-8 text-center text-xs text-[#98aea4]">
+                <div className={`p-8 text-center text-[14px] ${mutedTextClass}`}>
                   Tidak ada akun yang cocok dengan filter.
                 </div>
               ) : (
-                <div className="divide-y divide-[#1f332a] max-h-[520px] overflow-y-auto">
+                <div
+                  className={`divide-y max-h-[540px] overflow-y-auto ${
+                    isDark ? "divide-[#143528]" : "divide-[#dce7e1]"
+                  }`}
+                >
                   {filteredUsers.map((u) => (
                     <div
                       key={u.id}
-                      className="p-3.5 sm:p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs"
+                      className="p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-[14px]"
                     >
                       <div className="min-w-0 space-y-0.5">
-                        <div className="font-bold text-white truncate">
+                        <div className="font-semibold truncate">
                           {u.name}
                           {u.id === user.id && (
-                            <span className="ml-2 text-[10px] font-semibold text-[#34d399]">(Anda)</span>
+                            <span
+                              className={`ml-2 text-[12px] font-semibold ${
+                                isDark ? "text-[#34d399]" : "text-[#047857]"
+                              }`}
+                            >
+                              (Anda)
+                            </span>
                           )}
                         </div>
-                        <div className="text-[#98aea4] truncate">
+                        <div className={`text-[13px] truncate ${mutedTextClass}`}>
                           {u.email}
                           {u.npm ? ` · NPM ${u.npm}` : ""}
                         </div>
                       </div>
 
-                      <div className="flex items-center gap-2 shrink-0">
+                      <div className="flex items-center gap-2.5 shrink-0">
                         <select
                           aria-label={`Ubah role untuk ${u.name}`}
                           value={u.accountType}
                           disabled={u.id === user.id}
                           onChange={(e) => handleUpdateUserRole(u, e.target.value)}
-                          className="h-8 px-2.5 rounded-[8px] bg-[#07130e] border border-[#2f5244] text-[11px] font-bold text-[#e8ecc4] focus:border-[#34d399] focus:outline-none disabled:opacity-50"
+                          className={`h-9 px-3 rounded-[8px] border text-[12.5px] font-semibold focus:outline-none disabled:opacity-50 ${inputClass}`}
                         >
                           {SSO_ROLES.map((r) => (
                             <option key={r} value={r}>
@@ -979,10 +1478,14 @@ export default function LauncherClient({ user, initialClients, initialAllClients
                           type="button"
                           disabled={u.id === user.id}
                           onClick={() => handleToggleUserActive(u)}
-                          className={`h-8 px-3 rounded-[8px] text-[11px] font-bold border cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed ${
+                          className={`h-9 px-3.5 rounded-[8px] text-[12.5px] font-semibold border cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed ${
                             u.isActive
-                              ? "bg-[#152921] text-[#34d399] border-[#4e7a66]"
-                              : "bg-[#1f1214] text-[#fca5a5] border-[#7f1d1d]"
+                              ? isDark
+                                ? "bg-[#0f2f23] text-[#34d399] border-[#4e7a66]"
+                                : "bg-[#ecfdf5] text-[#065f46] border-[#10b981]/50"
+                              : isDark
+                              ? "bg-[#1f1214] text-[#fca5a5] border-[#7f1d1d]"
+                              : "bg-[#fef2f2] text-[#991b1b] border-[#fecaca]"
                           }`}
                         >
                           {u.isActive ? "Aktif" : "Nonaktif"}
@@ -997,51 +1500,61 @@ export default function LauncherClient({ user, initialClients, initialAllClients
         )}
       </main>
 
-      {/* Change Password Modal */}
+      {/* Change Password Modal (Escape-closable) */}
       {passwordModal && (
         <div
           role="dialog"
           aria-modal="true"
-          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/75"
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/70"
         >
-          <div className="w-full max-w-md bg-[#0b1b14] border border-[#1f332a] rounded-[18px] p-6 space-y-4">
+          <div className={`w-full max-w-md border rounded-[18px] p-6 space-y-4 ${cardClass}`}>
             <div className="flex items-center justify-between">
-              <h3 className="font-display text-base font-bold text-white">Ganti Password Terpusat</h3>
+              <h3 className="font-display text-[19px] font-bold">Ganti Password Terpusat</h3>
               <button
                 type="button"
                 onClick={() => setPasswordModal(false)}
                 aria-label="Tutup modal ganti password"
-                className="p-1.5 text-[#98aea4] hover:text-white cursor-pointer"
+                className={`p-1.5 cursor-pointer ${mutedTextClass}`}
               >
                 <X className="w-4 h-4" />
               </button>
             </div>
-            <form onSubmit={handleChangePassword} className="space-y-3">
+            <form onSubmit={handleChangePassword} className="space-y-4 text-[14px]">
               <div>
-                <label className="block text-xs text-[#98aea4] mb-1">Password Saat Ini</label>
+                <label className={`block text-[13px] font-semibold mb-1.5 ${mutedTextClass}`}>
+                  Password Saat Ini
+                </label>
                 <input
                   type="password"
                   required
                   value={currentPassword}
                   onChange={(e) => setCurrentPassword(e.target.value)}
-                  className="w-full h-10 px-3 rounded-[10px] bg-[#07130e] border border-[#1f332a] focus:border-[#34d399] focus:outline-none text-sm text-white"
+                  className={`w-full h-11 px-3.5 rounded-[10px] border focus:outline-none ${inputClass}`}
                 />
               </div>
               <div>
-                <label className="block text-xs text-[#98aea4] mb-1">Password Baru (min. 6 karakter)</label>
+                <label className={`block text-[13px] font-semibold mb-1.5 ${mutedTextClass}`}>
+                  Password Baru (min. 6 karakter)
+                </label>
                 <input
                   type="password"
                   required
                   minLength={6}
                   value={newPassword}
                   onChange={(e) => setNewPassword(e.target.value)}
-                  className="w-full h-10 px-3 rounded-[10px] bg-[#07130e] border border-[#1f332a] focus:border-[#34d399] focus:outline-none text-sm text-white"
+                  className={`w-full h-11 px-3.5 rounded-[10px] border focus:outline-none ${inputClass}`}
                 />
               </div>
               {pwdMsg && (
                 <p
-                  className={`text-xs font-semibold ${
-                    pwdMsg.type === "ok" ? "text-[#34d399]" : "text-[#fca5a5]"
+                  className={`text-[13.5px] font-semibold ${
+                    pwdMsg.type === "ok"
+                      ? isDark
+                        ? "text-[#34d399]"
+                        : "text-[#047857]"
+                      : isDark
+                      ? "text-[#fca5a5]"
+                      : "text-[#991b1b]"
                   }`}
                 >
                   {pwdMsg.text}
@@ -1050,7 +1563,7 @@ export default function LauncherClient({ user, initialClients, initialAllClients
               <button
                 type="submit"
                 disabled={saving}
-                className="w-full h-10 rounded-[10px] bg-[#34d399] hover:bg-[#10b981] text-[#07130e] text-xs font-bold cursor-pointer disabled:opacity-60"
+                className={`w-full h-11 rounded-[10px] text-[14px] font-semibold cursor-pointer disabled:opacity-60 transition-colors ${primaryBtnClass}`}
               >
                 {saving ? "Menyimpan..." : "Simpan Password Baru"}
               </button>

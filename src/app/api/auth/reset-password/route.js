@@ -4,6 +4,7 @@ import { and, desc, eq, isNotNull, isNull, sql } from "drizzle-orm";
 import { db } from "@/lib/db";
 import { ssoPasswordResetOtp, ssoUser } from "@/db/schema";
 import { hashResetToken, timingSafeEqualHex } from "@/lib/ssoCrypto";
+import { syncPortalPassword } from "@/lib/portalSync";
 
 export const dynamic = "force-dynamic";
 
@@ -84,6 +85,12 @@ export async function POST(req) {
       .update(ssoUser)
       .set({ passwordHash, updatedAt: now })
       .where(eq(ssoUser.id, user.id));
+
+    await syncPortalPassword({
+      ssoUserId: user.id,
+      email: user.email,
+      passwordHash,
+    });
 
     // Mark all pending OTPs for this user as used
     await db

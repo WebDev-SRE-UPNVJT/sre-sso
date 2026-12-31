@@ -58,6 +58,14 @@ h1, h2, h3, h4, h5, h6, .font-display {
   );
 }
 
+.sso-dashboard-backdrop {
+  background-color: #03130d;
+  background-image:
+    radial-gradient(58% 64% at 88% 88%, rgba(16, 185, 129, 0.16) 0%, rgba(16, 185, 129, 0) 68%),
+    radial-gradient(52% 56% at 12% 10%, rgba(6, 95, 70, 0.22) 0%, rgba(6, 95, 70, 0) 66%),
+    linear-gradient(140deg, #03130d 0%, #051e15 52%, #07291c 100%);
+}
+
 .sso-submit-btn {
   background-color: #06241a;
   box-shadow: 0 10px 22px -12px rgba(6, 36, 26, 0.55);

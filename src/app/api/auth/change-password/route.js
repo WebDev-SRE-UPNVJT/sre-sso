@@ -5,6 +5,7 @@ import { eq } from "drizzle-orm";
 import { db } from "@/lib/db";
 import { ssoUser } from "@/db/schema";
 import { SSO_SESSION_COOKIE, verifySsoSession } from "@/lib/ssoCrypto";
+import { syncPortalPassword } from "@/lib/portalSync";
 
 export const dynamic = "force-dynamic";
 
@@ -47,6 +48,12 @@ export async function POST(req) {
       .update(ssoUser)
       .set({ passwordHash: newHash, updatedAt: new Date() })
       .where(eq(ssoUser.id, user.id));
+
+    await syncPortalPassword({
+      ssoUserId: user.id,
+      email: user.email,
+      passwordHash: newHash,
+    });
 
     return NextResponse.json({ success: true });
   } catch (error) {

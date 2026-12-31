@@ -6,6 +6,7 @@ import { db } from "@/lib/db";
 import { ssoUser } from "@/db/schema";
 import { SSO_SESSION_COOKIE, verifySsoSession } from "@/lib/ssoCrypto";
 import { isAdminUser, normalizeRole } from "@/lib/roles";
+import { syncPortalUserFields, syncUserToPortal } from "@/lib/portalSync";
 
 export const dynamic = "force-dynamic";
 
@@ -118,6 +119,16 @@ export async function POST(req) {
         createdAt: ssoUser.createdAt,
       });
 
+    await syncUserToPortal({
+      ssoUserId: created.id,
+      email: created.email,
+      name: created.name,
+      passwordHash,
+      npm: created.npm,
+      accountType: created.accountType,
+      isActive: created.isActive,
+    });
+
     return NextResponse.json({ success: true, user: serializeUser(created) }, { status: 201 });
   } catch (error) {
     console.error("[admin/users POST]", error);
@@ -167,8 +178,10 @@ export async function PATCH(req) {
       }
       updates.accountType = nextRole;
     }
+    let newHash = null;
     if (body.newPassword && String(body.newPassword).length >= 6) {
-      updates.passwordHash = await bcrypt.hash(String(body.newPassword), 10);
+      newHash = await bcrypt.hash(String(body.newPassword), 10);
+      updates.passwordHash = newHash;
     }
 
     const [updated] = await db
@@ -186,6 +199,14 @@ export async function PATCH(req) {
         lastLoginAt: ssoUser.lastLoginAt,
         createdAt: ssoUser.createdAt,
       });
+
+    await syncPortalUserFields({
+      ssoUserId: updated.id,
+      email: updated.email,
+      isActive: body.isActive !== undefined ? updated.isActive : undefined,
+      accountType: body.accountType !== undefined ? updated.accountType : undefined,
+      passwordHash: newHash,
+    });
 
     return NextResponse.json({ success: true, user: serializeUser(updated) });
   } catch (error) {
