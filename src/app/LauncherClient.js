@@ -305,6 +305,8 @@ export default function LauncherClient({ user, initialClients, initialAllClients
   const [passwordModal, setPasswordModal] = useState(false);
   const [currentPassword, setCurrentPassword] = useState("");
   const [newPassword, setNewPassword] = useState("");
+  const [showCurrentPassword, setShowCurrentPassword] = useState(false);
+  const [showNewPassword, setShowNewPassword] = useState(false);
   const [pwdMsg, setPwdMsg] = useState(null);
 
   useEffect(() => {
@@ -765,6 +767,8 @@ export default function LauncherClient({ user, initialClients, initialAllClients
             type="button"
             onClick={() => {
               setPwdMsg(null);
+              setShowCurrentPassword(false);
+              setShowNewPassword(false);
               setPasswordModal(true);
             }}
             className={`h-10 px-3.5 rounded-[10px] inline-flex items-center gap-2 transition-colors cursor-pointer ${
@@ -1524,26 +1528,56 @@ export default function LauncherClient({ user, initialClients, initialAllClients
                 <label className={`block text-[13px] font-semibold mb-1.5 ${mutedTextClass}`}>
                   Password Saat Ini
                 </label>
-                <input
-                  type="password"
-                  required
-                  value={currentPassword}
-                  onChange={(e) => setCurrentPassword(e.target.value)}
-                  className={`w-full h-11 px-3.5 rounded-[10px] border focus:outline-none ${inputClass}`}
-                />
+                <div className="relative">
+                  <input
+                    type={showCurrentPassword ? "text" : "password"}
+                    required
+                    value={currentPassword}
+                    onChange={(e) => setCurrentPassword(e.target.value)}
+                    className={`w-full h-11 pl-3.5 pr-11 rounded-[10px] border focus:outline-none ${inputClass}`}
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowCurrentPassword((prev) => !prev)}
+                    aria-label={showCurrentPassword ? "Sembunyikan password saat ini" : "Tampilkan password saat ini"}
+                    aria-pressed={showCurrentPassword}
+                    className={`absolute right-2 top-1/2 -translate-y-1/2 p-1.5 rounded-full cursor-pointer ${mutedTextClass}`}
+                  >
+                    {showCurrentPassword ? (
+                      <EyeOff aria-hidden="true" className="w-4 h-4" />
+                    ) : (
+                      <Eye aria-hidden="true" className="w-4 h-4" />
+                    )}
+                  </button>
+                </div>
               </div>
               <div>
                 <label className={`block text-[13px] font-semibold mb-1.5 ${mutedTextClass}`}>
                   Password Baru (min. 6 karakter)
                 </label>
-                <input
-                  type="password"
-                  required
-                  minLength={6}
-                  value={newPassword}
-                  onChange={(e) => setNewPassword(e.target.value)}
-                  className={`w-full h-11 px-3.5 rounded-[10px] border focus:outline-none ${inputClass}`}
-                />
+                <div className="relative">
+                  <input
+                    type={showNewPassword ? "text" : "password"}
+                    required
+                    minLength={6}
+                    value={newPassword}
+                    onChange={(e) => setNewPassword(e.target.value)}
+                    className={`w-full h-11 pl-3.5 pr-11 rounded-[10px] border focus:outline-none ${inputClass}`}
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowNewPassword((prev) => !prev)}
+                    aria-label={showNewPassword ? "Sembunyikan password baru" : "Tampilkan password baru"}
+                    aria-pressed={showNewPassword}
+                    className={`absolute right-2 top-1/2 -translate-y-1/2 p-1.5 rounded-full cursor-pointer ${mutedTextClass}`}
+                  >
+                    {showNewPassword ? (
+                      <EyeOff aria-hidden="true" className="w-4 h-4" />
+                    ) : (
+                      <Eye aria-hidden="true" className="w-4 h-4" />
+                    )}
+                  </button>
+                </div>
               </div>
               {pwdMsg && (
                 <p
