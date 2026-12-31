@@ -2,7 +2,7 @@
 
 import React, { useState } from "react";
 import {
-  ExternalLink, KeyRound, LogOut, Plus, ShieldCheck, Trash2, X, Copy, Check, Layers
+  ExternalLink, KeyRound, LogOut, Plus, ShieldCheck, Trash2, X, Copy, Check, Layers, Users
 } from "lucide-react";
 
 export default function LauncherClient({ user, initialClients }) {
@@ -24,6 +24,17 @@ export default function LauncherClient({ user, initialClients }) {
   const [copiedSecret, setCopiedSecret] = useState(false);
   const [adminError, setAdminError] = useState("");
   const [saving, setSaving] = useState(false);
+
+  // Admin User Manager state
+  const [usersModal, setUsersModal] = useState(false);
+  const [ssoUsers, setSsoUsers] = useState([]);
+  const [userSearch, setUserSearch] = useState("");
+  const [uName, setUName] = useState("");
+  const [uEmail, setUEmail] = useState("");
+  const [uNpm, setUNpm] = useState("");
+  const [uPassword, setUPassword] = useState("");
+  const [uType, setUType] = useState("MEMBER");
+  const [userMsg, setUserMsg] = useState(null);
 
   const handleChangePassword = async (e) => {
     e.preventDefault();
@@ -100,6 +111,70 @@ export default function LauncherClient({ user, initialClients }) {
     }
   };
 
+  const handleOpenUsersModal = async () => {
+    setUserMsg(null);
+    setUsersModal(true);
+    try {
+      const res = await fetch("/api/admin/users");
+      if (res.ok) {
+        const data = await res.json();
+        if (Array.isArray(data)) setSsoUsers(data);
+      }
+    } catch {
+      // ignore
+    }
+  };
+
+  const handleCreateSsoUser = async (e) => {
+    e.preventDefault();
+    setUserMsg(null);
+    setSaving(true);
+    try {
+      const res = await fetch("/api/admin/users", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          name: uName,
+          email: uEmail,
+          npm: uNpm,
+          password: uPassword,
+          accountType: uType,
+        }),
+      });
+      const data = await res.json();
+      if (res.ok && data.user) {
+        setSsoUsers((prev) => [data.user, ...prev]);
+        setUName("");
+        setUEmail("");
+        setUNpm("");
+        setUPassword("");
+        setUserMsg({ type: "ok", text: `Akun ${data.user.email} ditambahkan.` });
+      } else {
+        setUserMsg({ type: "err", text: data.error || "Gagal menambah akun." });
+      }
+    } catch {
+      setUserMsg({ type: "err", text: "Kesalahan koneksi." });
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleToggleUserActive = async (targetUser) => {
+    try {
+      const res = await fetch("/api/admin/users", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ id: targetUser.id, isActive: !targetUser.isActive }),
+      });
+      const data = await res.json();
+      if (res.ok && data.user) {
+        setSsoUsers((prev) => prev.map((u) => (u.id === data.user.id ? data.user : u)));
+      }
+    } catch {
+      // ignore
+    }
+  };
+
   const handleLogout = async () => {
     await fetch("/api/auth/logout", { method: "POST" });
     window.location.replace("/login");
@@ -133,18 +208,28 @@ export default function LauncherClient({ user, initialClients }) {
             </button>
 
             {user.isSuperAdmin && (
-              <button
-                type="button"
-                onClick={() => {
-                  setCreatedSecret(null);
-                  setAdminError("");
-                  setAdminModal(true);
-                }}
-                className="h-9 px-3 rounded-[10px] border border-[#4e7a66] bg-[#152921] hover:bg-[#1a342a] text-xs font-bold text-[#34d399] inline-flex items-center gap-1.5 cursor-pointer"
-              >
-                <Layers aria-hidden="true" className="w-3.5 h-3.5" />
-                <span>Kelola Aplikasi</span>
-              </button>
+              <>
+                <button
+                  type="button"
+                  onClick={handleOpenUsersModal}
+                  className="h-9 px-3 rounded-[10px] border border-[#4e7a66] bg-[#152921] hover:bg-[#1a342a] text-xs font-bold text-[#e8ecc4] inline-flex items-center gap-1.5 cursor-pointer"
+                >
+                  <Users aria-hidden="true" className="w-3.5 h-3.5" />
+                  <span className="hidden sm:inline">Kelola Akun</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setCreatedSecret(null);
+                    setAdminError("");
+                    setAdminModal(true);
+                  }}
+                  className="h-9 px-3 rounded-[10px] border border-[#4e7a66] bg-[#152921] hover:bg-[#1a342a] text-xs font-bold text-[#34d399] inline-flex items-center gap-1.5 cursor-pointer"
+                >
+                  <Layers aria-hidden="true" className="w-3.5 h-3.5" />
+                  <span>Kelola Aplikasi</span>
+                </button>
+              </>
             )}
 
             <button
@@ -395,6 +480,126 @@ export default function LauncherClient({ user, initialClients }) {
                   </button>
                 </div>
               ))}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Admin Manage SSO Users Modal */}
+      {usersModal && user.isSuperAdmin && (
+        <div role="dialog" aria-modal="true" className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/75">
+          <div className="w-full max-w-2xl bg-[#0b1b14] border border-[#1f332a] rounded-[18px] p-6 space-y-5 max-h-[90dvh] overflow-y-auto">
+            <div className="flex items-center justify-between">
+              <h3 className="text-base font-bold text-white">Kelola Akun SSO ({ssoUsers.length})</h3>
+              <button
+                type="button"
+                onClick={() => setUsersModal(false)}
+                className="p-1.5 text-[#98aea4] hover:text-white cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <form onSubmit={handleCreateSsoUser} className="grid grid-cols-1 sm:grid-cols-2 gap-3 p-4 rounded-[12px] bg-[#07130e] border border-[#1f332a]">
+              <input
+                type="text"
+                required
+                placeholder="Nama Lengkap"
+                value={uName}
+                onChange={(e) => setUName(e.target.value)}
+                className="h-10 px-3 rounded-[10px] bg-[#0b1b14] border border-[#1f332a] text-xs text-white"
+              />
+              <input
+                type="email"
+                required
+                placeholder="Email"
+                value={uEmail}
+                onChange={(e) => setUEmail(e.target.value)}
+                className="h-10 px-3 rounded-[10px] bg-[#0b1b14] border border-[#1f332a] text-xs text-white"
+              />
+              <input
+                type="text"
+                placeholder="NPM (opsional)"
+                value={uNpm}
+                onChange={(e) => setUNpm(e.target.value)}
+                className="h-10 px-3 rounded-[10px] bg-[#0b1b14] border border-[#1f332a] text-xs text-white"
+              />
+              <select
+                value={uType}
+                onChange={(e) => setUType(e.target.value)}
+                className="h-10 px-3 rounded-[10px] bg-[#0b1b14] border border-[#1f332a] text-xs text-white"
+              >
+                <option value="MEMBER">MEMBER</option>
+                <option value="STAFF">STAFF</option>
+                <option value="ADMIN">ADMIN</option>
+              </select>
+              <input
+                type="password"
+                required
+                minLength={6}
+                placeholder="Password (min. 6 karakter)"
+                value={uPassword}
+                onChange={(e) => setUPassword(e.target.value)}
+                className="h-10 px-3 rounded-[10px] bg-[#0b1b14] border border-[#1f332a] text-xs text-white sm:col-span-2"
+              />
+              {userMsg && (
+                <p className={`text-xs font-semibold sm:col-span-2 ${userMsg.type === "ok" ? "text-[#34d399]" : "text-[#fca5a5]"}`}>
+                  {userMsg.text}
+                </p>
+              )}
+              <button
+                type="submit"
+                disabled={saving}
+                className="sm:col-span-2 h-10 rounded-[10px] bg-[#34d399] hover:bg-[#10b981] text-[#07130e] text-xs font-bold inline-flex items-center justify-center gap-1.5 cursor-pointer"
+              >
+                <Plus className="w-4 h-4" />
+                <span>{saving ? "Menyimpan..." : "Tambah Akun SSO"}</span>
+              </button>
+            </form>
+
+            <input
+              type="text"
+              placeholder="Cari nama, email, atau NPM..."
+              value={userSearch}
+              onChange={(e) => setUserSearch(e.target.value)}
+              className="w-full h-10 px-3 rounded-[10px] bg-[#07130e] border border-[#1f332a] text-xs text-white"
+            />
+
+            <div className="space-y-2 max-h-72 overflow-y-auto">
+              {ssoUsers
+                .filter((u) => {
+                  const q = userSearch.trim().toLowerCase();
+                  if (!q) return true;
+                  return (
+                    (u.name || "").toLowerCase().includes(q) ||
+                    (u.email || "").toLowerCase().includes(q) ||
+                    (u.npm || "").toLowerCase().includes(q)
+                  );
+                })
+                .map((u) => (
+                  <div
+                    key={u.id}
+                    className="p-3 rounded-[10px] bg-[#07130e] border border-[#1f332a] flex items-center justify-between gap-3 text-xs"
+                  >
+                    <div className="min-w-0">
+                      <div className="font-bold text-white truncate">
+                        {u.name} <span className="text-[10px] font-mono text-[#34d399] ml-1">[{u.accountType}]</span>
+                      </div>
+                      <div className="text-[#98aea4] truncate">{u.email}</div>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => handleToggleUserActive(u)}
+                      className={`px-2.5 py-1 rounded text-[11px] font-bold cursor-pointer shrink-0 ${
+                        u.isActive
+                          ? "bg-[#152921] text-[#34d399] border border-[#4e7a66]"
+                          : "bg-[#1f1214] text-[#fca5a5] border border-[#7f1d1d]"
+                      }`}
+                    >
+                      {u.isActive ? "Aktif" : "Nonaktif"}
+                    </button>
+                  </div>
+                ))}
             </div>
           </div>
         </div>
