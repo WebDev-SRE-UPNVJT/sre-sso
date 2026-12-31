@@ -1,6 +1,8 @@
 @import "tailwindcss";
 
 :root {
+  --font-sans: "Inter Variable", system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
+  --font-display: "Outfit Variable", system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
   --color-canvas: #ffffff;
   --color-ink: #131f1c;
   --color-muted: #4e635b;
@@ -21,22 +23,21 @@
 }
 
 @theme inline {
-  --font-display: var(--font-display), system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
-  --font-sans: var(--font-sans), system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
-  --font-montserrat: var(--font-montserrat), var(--font-display), sans-serif;
+  --font-display: "Outfit Variable", system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
+  --font-sans: "Inter Variable", system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
 }
 
 body {
   background-color: var(--color-canvas);
   color: var(--color-ink);
-  font-family: var(--font-sans), system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
+  font-family: var(--font-sans);
   text-rendering: optimizeLegibility;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
 }
 
 h1, h2, h3, h4, h5, h6, .font-display {
-  font-family: var(--font-display), system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
+  font-family: var(--font-display);
 }
 
 .sso-login-scope ::selection {
